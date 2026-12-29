@@ -27,7 +27,7 @@ final class Suivi: NSObject, ObservableObject, ARSessionDelegate {
     @Published var message = ""
     @Published var batterie = 0            // points de batterie consommés
 
-    private let session = ARSession()
+    private let arSession = ARSession()
     private var origine: simd_float3?
     private var dernierPoint: simd_float3?
     private var precedente: simd_float3?
@@ -38,7 +38,7 @@ final class Suivi: NSObject, ObservableObject, ARSessionDelegate {
 
     override init() {
         super.init()
-        session.delegate = self   // appels sur le fil principal
+        arSession.delegate = self   // appels sur le fil principal
         UIDevice.current.isBatteryMonitoringEnabled = true
     }
 
@@ -65,7 +65,7 @@ final class Suivi: NSObject, ObservableObject, ARSessionDelegate {
         UIApplication.shared.isIdleTimerDisabled = true
         let configuration = ARWorldTrackingConfiguration()
         configuration.worldAlignment = .gravity
-        session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        arSession.run(configuration, options: [.resetTracking, .removeExistingAnchors])
         // ARKit éteint la lampe s'il démarre juste après : on attend un peu avant de l'allumer.
         let voulue = lampe
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if self.phase == .marche && voulue { self.reglerLampe(true) } }
@@ -73,7 +73,7 @@ final class Suivi: NSObject, ObservableObject, ARSessionDelegate {
 
     func arreter() {
         reglerLampe(false)
-        session.pause()
+        arSession.pause()
         UIApplication.shared.isIdleTimerDisabled = false
         suiviBon = false
         phase = .fini
@@ -179,7 +179,7 @@ struct EcranTest: View {
             Text("SOS VDG : test caméra").font(.title2.bold())
             Text(suivi.phase == .marche ? suivi.etat : suivi.phase == .fini ? "Test terminé" : "Tiens le téléphone devant toi, caméra vers l'avant")
                 .font(.headline)
-                .foregroundStyle(suivi.phase == .marche ? (suivi.suiviBon ? .green : .orange) : .blue)
+                .foregroundStyle(suivi.phase == .marche ? (suivi.suiviBon ? Color.green : Color.orange) : Color.blue)
                 .multilineTextAlignment(.center)
             HStack {
                 case1("Parcouru", m(suivi.distance) + " m")
