@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Fil d'Ariane</title>
+<meta name="claude:search" content="Application téléphone pour suivre sa position sur une carte importée dans un réseau souterrain sans GPS. On importe une image de carte, on règle l'échelle, on pose son point de départ, puis un point lumineux avance à chaque pas selon la boussole, avec recalage manuel. Style nuit, vert néon sur noir, comme une carte de carrières.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--panel:#0d1210;--line:#1f2a24;--ink:#e9f5ec;--dim:#8fa597;--neon:#8cff3a;--cyan:#3fe6ff;--warn:#ffcf3a;--red:#ff5a5a;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button{font:600 16px Barlow,system-ui,sans-serif;color:var(--ink);background:#15201a;border:1px solid var(--line);border-radius:12px;min-height:48px;padding:0 16px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button.go{background:var(--neon);color:#051000;border-color:var(--neon)}
+button.ghost{background:transparent}
+button:disabled{opacity:.4}
+input{font:16px Barlow,system-ui,sans-serif;color:var(--ink);background:#050806;border:1px solid var(--line);border-radius:10px;min-height:48px;padding:0 12px;width:100%}
+input[type=range]{padding:0;min-height:36px;accent-color:var(--neon)}
+.screen{position:fixed;inset:0;display:none}
+.screen.on{display:block}
+/* Accueil */
+#home{overflow-y:auto;padding:calc(24px + var(--sat)) 18px calc(24px + var(--sab));background:radial-gradient(ellipse at 70% 20%,#0c2a12 0,#000 60%)}
+#home .wrap{max-width:560px;margin:0 auto}
+#home h1{font-size:52px;color:var(--neon);text-shadow:0 0 18px #8cff3a88}
+#home .lede{color:var(--dim);margin:8px 0 22px;max-width:34em}
+.maps{display:grid;gap:10px;margin:0 0 16px}
+.mapItem{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px}
+.mapItem img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#111;flex:none}
+.mapItem .t{flex:1}
+.mapItem .t b{display:block;font-family:"Barlow Condensed";font-size:21px}
+.mapItem .t small{color:var(--dim);font-size:13px}
+.mapItem button{min-height:44px;padding:0 12px}
+.add{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:64px;border:2px dashed #2c4a33;border-radius:14px;color:var(--neon);font-weight:600;cursor:pointer}
+.add input{display:none}
+.notes{margin-top:26px;color:var(--dim);font-size:14px;border-top:1px solid var(--line);padding-top:14px}
+.notes b{color:var(--ink)}
+.notes p{margin:0 0 10px}
+/* Carte */
+#view{background:#000;touch-action:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.top{position:absolute;left:8px;right:8px;top:calc(8px + var(--sat));display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.hud{flex:1;background:#000c;border:1px solid var(--line);border-radius:14px;padding:8px 12px;backdrop-filter:blur(6px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px}
+.hud div{font-size:12px;color:var(--dim);line-height:1.2}
+.hud b{display:block;font:700 22px "Barlow Condensed",sans-serif;color:var(--ink)}
+.hud .wide{grid-column:1/-1;font-size:13px;color:var(--warn)}
+.hud .wide:empty{display:none}
+.round{width:48px;height:48px;padding:0;border-radius:50%;background:#000c;display:grid;place-items:center;font-size:20px}
+.bar{position:absolute;left:0;right:0;bottom:0;padding:8px 8px calc(8px + var(--sab));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:linear-gradient(transparent,#000 40%)}
+.bar button{min-height:56px;padding:4px 2px;font-size:13px;line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#0b130e}
+.bar button svg{width:22px;height:22px}
+.bar button.on{background:var(--neon);color:#051000}
+.side{position:absolute;right:8px;bottom:calc(92px + var(--sab));display:grid;gap:8px}
+.side .round.on{background:var(--cyan);color:#001}
+#rose{width:48px;height:48px}
+/* croix de visée */
+#cross{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;display:none}
+#cross.on{display:block}
+/* panneau du bas */
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + var(--sab));display:none;max-height:75%;overflow-y:auto;box-shadow:0 -10px 40px #000}
+.sheet.on{display:block}
+.sheet h2{font-size:26px;margin-bottom:6px}
+.sheet p{margin:0 0 12px;color:var(--dim)}
+.sheet .row{display:flex;gap:8px;flex-wrap:wrap}
+.sheet .row>*{flex:1 1 120px}
+.sheet label{display:block;font-size:14px;color:var(--dim);margin:10px 0 4px}
+.sheet .val{color:var(--ink);font-weight:600}
+.step{font:700 13px Barlow;color:var(--neon);margin-bottom:4px}
+/* pavé simulation */
+#pad{position:absolute;left:8px;bottom:calc(92px + var(--sab));display:none;gap:6px;grid-template-columns:repeat(3,56px)}
+#pad.on{display:grid}
+#pad button{min-height:56px;padding:0;background:#000c}
+#pad .lbl{grid-column:1/-1;font-size:12px;color:var(--warn);text-align:center;background:#000a;border-radius:8px;padding:2px}
+#toast{position:absolute;left:50%;top:calc(110px + var(--sat));transform:translateX(-50%);background:#0b1a10;border:1px solid var(--neon);color:var(--ink);padding:10px 14px;border-radius:12px;max-width:90%;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.on{opacity:1}
+#busy{position:fixed;inset:0;background:#000e;display:none;place-items:center;z-index:9;text-align:center;padding:24px}
+#busy.on{display:grid}
+#busy .pb{width:240px;height:8px;border-radius:4px;background:#122;margin:14px auto 0;overflow:hidden}
+#busy .pb i{display:block;height:100%;width:0;background:var(--neon)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ===== Accueil ===== -->
+<section id="home" class="screen on">
+ <div class="wrap">
+  <h1>Fil d'Ariane</h1>
+  <p class="lede">Importe une de tes cartes, règle son échelle, pose ton point de départ. Ensuite le point lumineux avance avec tes pas et ta boussole, sans réseau ni GPS.</p>
+  <div class="maps" id="maps"></div>
+  <label class="add"><input type="file" id="file" accept="image/*">+ Importer une carte (photo ou image)</label>
+  <div class="notes">
+   <p><b>Comment ça marche.</b> Le GPS ne capte pas sous terre. L'appli compte tes pas (accéléromètre) et suit tes virages (gyroscope, recalé doucement par la boussole). Elle reconnaît les galeries dessinées sur ta carte et empêche le point de traverser la roche : chaque virage aide à te situer. Le cercle montre la marge d'erreur.</p>
+   <p><b>Recale-toi souvent.</b> À chaque carrefour, plaque ou salle que tu reconnais, touche « Je suis ici ». L'appli corrige aussi ta longueur de pas et la boussole à partir de l'écart.</p>
+   <p><b>Avant de descendre.</b> Ouvre l'appli une fois avec du réseau et ajoute-la à l'écran d'accueil. Tes cartes restent dans le téléphone. Tiens le téléphone à plat devant toi, haut de l'écran vers où tu marches. Les rails et le métal peuvent dévier la boussole.</p>
+   <p>Ne remplace pas ta carte papier ni ta lampe de secours.</p>
+  </div>
+ </div>
+</section>
+
+<!-- ===== Carte ===== -->
+<section id="view" class="screen">
+ <canvas id="cv"></canvas>
+ <svg id="cross" viewBox="0 0 64 64"><circle cx="32" cy="32" r="14" fill="none" stroke="#3fe6ff" stroke-width="2"/><path d="M32 0v22M32 42v22M0 32h22M42 32h22" stroke="#3fe6ff" stroke-width="2"/><circle cx="32" cy="32" r="2" fill="#3fe6ff"/></svg>
+ <div class="top">
+  <button class="round" id="back" aria-label="Retour aux cartes">‹</button>
+  <div class="hud">
+   <div>Pas<b id="hSteps">0</b></div>
+   <div>Parcouru<b id="hDist">0 m</b></div>
+   <div>Précision<b id="hErr">–</b></div>
+   <div class="wide" id="hMsg"></div>
+  </div>
+ </div>
+ <div class="side">
+  <svg id="rose" viewBox="0 0 48 48" aria-label="Nord de la carte"><circle cx="24" cy="24" r="23" fill="#000c" stroke="#1f2a24"/><g id="roseG"><path d="M24 6l6 18h-12z" fill="#ff5a5a"/><path d="M24 42l6-18h-12z" fill="#556"/><text x="24" y="5" font-size="0"></text></g></svg>
+  <button class="round" id="bFollow" aria-label="Suivre ma position">◎</button>
+  <button class="round" id="bTarget" aria-label="Destination">⚑</button>
+ </div>
+ <div id="pad"><div class="lbl">Simulation</div><button id="sL" aria-label="Tourner à gauche">↺</button><button id="sStep" aria-label="Faire un pas">pas</button><button id="sR" aria-label="Tourner à droite">↻</button></div>
+ <div class="bar">
+  <button id="bStart"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Démarrer</span></button>
+  <button id="bHere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Je suis ici</span></button>
+  <button id="bUndo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span>Annuler recalage</span></button>
+  <button id="bSet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>Réglages</span></button>
+ </div>
+ <div id="toast"></div>
+
+ <!-- Panneau : choisir un point -->
+ <div class="sheet" id="shPick">
+  <div class="step" id="pkStep"></div>
+  <h2 id="pkTitle"></h2>
+  <p id="pkText"></p>
+  <div id="pkExtra"></div>
+  <div class="row"><button class="ghost" id="pkCancel">Annuler</button><button class="go" id="pkOk">Valider ce point</button></div>
+ </div>
+
+ <!-- Panneau : nord -->
+ <div class="sheet" id="shNorth">
+  <div class="step">Réglage 2 sur 2</div>
+  <h2>Où est le nord sur cette carte ?</h2>
+  <p>La plupart des cartes ont le nord en haut. Sinon, tourne la flèche rouge pour qu'elle pointe vers le nord de ta carte (regarde la rose des vents ou le nom des rues).</p>
+  <svg viewBox="0 0 48 48" width="64" height="64" style="display:block;margin:0 auto"><circle cx="24" cy="24" r="23" fill="#000" stroke="#1f2a24"/><g id="nArrow"><path d="M24 4l7 20h-14z" fill="#ff5a5a"/><path d="M24 44l7-20h-14z" fill="#556"/></g></svg>
+  <label>Nord de la carte : <span class="val" id="nVal">0°</span></label>
+  <input type="range" id="nRange" min="-180" max="180" step="1" value="0">
+  <div class="row" style="margin-top:12px"><button class="go" id="nOk">C'est bon</button></div>
+ </div>
+
+ <!-- Panneau : réglages -->
+ <div class="sheet" id="shSet">
+  <h2>Réglages</h2>
+  <label>Longueur de ton pas : <span class="val" id="sLenV"></span></label>
+  <input type="range" id="sLen" min="0.35" max="1.0" step="0.01">
+  <p style="font-size:13px;margin-top:4px" id="sLearn"></p>
+  <label>Sensibilité du compteur de pas : <span class="val" id="sSensV"></span></label>
+  <input type="range" id="sSens" min="1" max="5" step="1">
+  <label>Nord de la carte : <span class="val" id="sNorthV"></span></label>
+  <input type="range" id="sNorth" min="-180" max="180" step="1">
+  <div class="row" style="margin-top:14px">
+   <button id="sScale">Refaire l'échelle</button>
+   <button id="sSim">Mode simulation</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+   <button id="sSnap">Coller aux galeries</button>
+   <button id="sMask">Voir les galeries</button>
+  </div>
+  <p style="font-size:13px;margin:6px 0 0" id="sMaskInfo"></p>
+  <div class="row" style="margin-top:8px">
+   <button id="sReset">Effacer le parcours</button>
+   <button class="go" id="sClose">Fermer</button>
+  </div>
+ </div>
+</section>
+
+<div id="busy"><div><h2 id="busyT">Préparation de la carte…</h2><div class="pb"><i id="busyP"></i></div><p id="busyS" style="color:#8fa597;font-size:14px"></p></div></div>
+
+<script>
+{
+/* ================= Stockage (IndexedDB, avec repli en mémoire) ================= */
+const mem = new Map();
+let dbp = null;
+function db(){
+  if(dbp) return dbp;
+  dbp = new Promise(res=>{
+    try{
+      const r = indexedDB.open('fil-ariane',1);
+      r.onupgradeneeded = ()=>{ r.result.createObjectStore('kv'); };
+      r.onsuccess = ()=>res(r.result);
+      r.onerror = ()=>res(null);
+    }catch(e){ res(null); }
+  });
+  return dbp;
+}
+async function put(k,v){ const d=await db(); if(!d){mem.set(k,v);return;} return new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error);}); }
+async function get(k){ const d=await db(); if(!d) return mem.get(k); return new Promise(res=>{const r=d.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined);}); }
+async function del(prefix){ const d=await db(); if(!d){for(const k of [...mem.keys()]) if(k.startsWith(prefix)) mem.delete(k);return;}
+  return new Promise(res=>{const t=d.transaction('kv','readwrite');const s=t.objectStore('kv');const r=s.openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return;if(String(c.key).startsWith(prefix))c.delete();c.continue();};t.oncomplete=res;t.onerror=res;}); }
+const ls = {
+  get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+};
+
+/* ================= Raccourcis ================= */
+const $ = id=>document.getElementById(id);
+const esc = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R = Math.PI/180;
+const norm = a=>((a%360)+540)%360-180;           // angle dans [-180,180)
+let toastT;
+function toast(msg,ms=3200){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),ms); }
+function show(id){ for(const s of document.querySelectorAll('.screen')) s.classList.toggle('on',s.id===id); }
+function sheet(id){ for(const s of document.querySelectorAll('.sheet')) s.classList.toggle('on',s.id===id); }
+
+/* ================= Réglages globaux ================= */
+const cfg = Object.assign({stepLen:0.65, sens:3, sim:false, snap:true, tolM:1.5, showMask:false}, ls.get('fa.cfg',{}));
+const saveCfg = ()=>ls.set('fa.cfg',cfg);
+const SENS = [0,2.2,1.6,1.2,0.9,0.6];               // seuil (m/s²) selon la sensibilité 1..5
+
+/* ================= Liste des cartes ================= */
+let maps = ls.get('fa.maps',[]);
+const saveMaps = ()=>ls.set('fa.maps',maps);
+async function renderHome(){
+  const el=$('maps');
+  if(!maps.length){ el.innerHTML='<p style="color:#8fa597;margin:0">Aucune carte pour l\'instant.</p>'; return; }
+  el.innerHTML = maps.map(m=>`<div class="mapItem" data-id="${esc(m.id)}"><img alt=""><div class="t"><b>${esc(m.name)}</b><small>${m.pxPerM?Math.round(m.w/m.pxPerM)+' m de large':'échelle à régler'}</small></div><button data-open>Ouvrir</button><button class="ghost" data-del aria-label="Supprimer">✕</button></div>`).join('');
+  for(const row of el.querySelectorAll('.mapItem')){
+    const b = await get(row.dataset.id+':ov');
+    if(b) row.querySelector('img').src = URL.createObjectURL(b);
+  }
+}
+$('maps').addEventListener('click',async e=>{
+  const row=e.target.closest('.mapItem'); if(!row) return;
+  const id=row.dataset.id;
+  if(e.target.closest('[data-open]')) openMap(id);
+  if(e.target.closest('[data-del]')){
+    const b=e.target.closest('[data-del]');
+    if(b.dataset.sure){ maps=maps.filter(m=>m.id!==id); saveMaps(); await del(id+':'); try{localStorage.removeItem('fa.s.'+id);}catch(_){} renderHome(); }
+    else { b.dataset.sure=1; b.textContent='Sûr ?'; setTimeout(()=>{b.textContent='✕';delete b.dataset.sure;},3000); }
+  }
+});
+
+/* ================= Import d'une carte : découpage en tuiles ================= */
+const TILE=1024, MAXSIDE=8192;
+$('file').addEventListener('change',async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  const busy=$('busy'); busy.classList.add('on'); $('busyT').textContent='Préparation de la carte…'; $('busyP').style.width='0'; $('busyS').textContent='Lecture de l\'image';
+  try{
+    const url=URL.createObjectURL(f);
+    const img=new Image(); img.src=url; await img.decode();
+    const w0=img.naturalWidth,h0=img.naturalHeight;
+    const k=Math.min(1,MAXSIDE/Math.max(w0,h0));
+    const w=Math.round(w0*k),h=Math.round(h0*k);
+    const cols=Math.ceil(w/TILE),rows=Math.ceil(h/TILE);
+    const id='m'+Date.now().toString(36);
+    const c=document.createElement('canvas'), x=c.getContext('2d');
+    const blob=(cv)=>new Promise(r=>cv.toBlob(r,'image/jpeg',0.86));
+    let n=0;
+    for(let r=0;r<rows;r++) for(let q=0;q<cols;q++){
+      const tw=Math.min(TILE,w-q*TILE), th=Math.min(TILE,h-r*TILE);
+      c.width=tw; c.height=th;
+      x.drawImage(img,q*TILE/k,r*TILE/k,tw/k,th/k,0,0,tw,th);
+      await put(`${id}:${q}:${r}`,await blob(c));
+      n++; $('busyP').style.width=(n/(cols*rows)*100)+'%'; $('busyS').textContent=`Morceau ${n} sur ${cols*rows}`;
+    }
+    const ok=Math.min(1,1024/Math.max(w,h)); c.width=Math.round(w*ok); c.height=Math.round(h*ok);
+    x.drawImage(img,0,0,c.width,c.height);
+    await put(id+':ov',await blob(c));
+    c.width=c.height=1; img.src=''; URL.revokeObjectURL(url);
+    const name=f.name.replace(/\.[^.]+$/,'').slice(0,60)||'Carte';
+    const meta={id,name,w,h,cols,rows,k,pxPerM:0,north:0};
+    maps.unshift(meta); saveMaps();
+    $('busyT').textContent='Repérage des galeries…'; await buildMask(meta);
+    busy.classList.remove('on');
+    await renderHome();
+    await openMap(id,true);
+  }catch(err){
+    busy.classList.remove('on');
+    toast('Image impossible à charger sur ce téléphone (trop lourde ?). Essaie une version plus petite.',6000);
+    console.error(err);
+  }
+});
+
+/* ================= Vue de la carte ================= */
+const cv=$('cv'), g=cv.getContext('2d');
+let M=null;                 // carte ouverte (méta)
+let S=null;                 // session de suivi
+let ov=null;                // image d'ensemble
+const tiles=new Map();      // cache des tuiles chargées
+let cam={x:0,y:0,s:1};      // point de la carte au centre de l'écran, zoom
+let follow=true, W=0, H=0, dpr=1, dirty=true;
+
+function newSession(){ return {pos:null,trail:[],fix:null,fixIdx:0,fixDist:0,steps:0,dist:0,target:null,scale:1,off:0,hist:[]}; }
+const saveS = (()=>{ let t=0; return (now)=>{ if(!M) return; const d=Date.now(); if(now||d-t>1500){ t=d; ls.set('fa.s.'+M.id,S); } }; })();
+
+async function openMap(id,fresh){
+  M=maps.find(m=>m.id===id); if(!M) return;
+  for(const t of tiles.values()){ if(t.url) URL.revokeObjectURL(t.url); } tiles.clear();
+  ov=null; const b=await get(id+':ov'); if(b){ ov=new Image(); ov.src=URL.createObjectURL(b); ov.onload=()=>dirty=true; }
+  S=Object.assign(newSession(),ls.get('fa.s.'+id,{}));
+  dist=await get(id+':dist')||null; maskCv=null;
+  if(!dist){ $('busy').classList.add('on'); $('busyT').textContent='Repérage des galeries…'; try{ dist=await buildMask(M); }catch(e){ console.error(e); } $('busy').classList.remove('on'); }
+  pfInit(S.pos,Math.max(2,(S.sd||1.5)*1.5));
+  show('view'); resize();
+  const fit=Math.min(W/M.w,H/M.h);
+  cam = S.pos ? {x:S.pos[0],y:S.pos[1],s:Math.max(fit,0.5)} : {x:M.w/2,y:M.h/2,s:fit};
+  follow=!!S.pos; $('bFollow').classList.toggle('on',follow);
+  updRose(); hud(); dirty=true;
+  if(!M.pxPerM) startScale(true);
+  else if(!S.pos) askStart();
+}
+$('back').onclick=()=>{ stopTracking(); saveS(true); sheet(null); pickCb=null; $('cross').classList.remove('on'); show('home'); renderHome(); };
+
+function resize(){ dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; dirty=true; }
+addEventListener('resize',resize);
+
+const toScreen=(mx,my)=>[(mx-cam.x)*cam.s+W/2,(my-cam.y)*cam.s+H/2];
+const toMap=(sx,sy)=>[(sx-W/2)/cam.s+cam.x,(sy-H/2)/cam.s+cam.y];
+
+function tile(q,r){
+  const key=q+':'+r; let t=tiles.get(key);
+  if(t){ t.used=performance.now(); return t.ok?t.img:null; }
+  t={img:new Image(),ok:false,used:performance.now()}; tiles.set(key,t);
+  get(`${M.id}:${key}`).then(b=>{ if(!b) return; t.url=URL.createObjectURL(b); t.img.onload=()=>{t.ok=true;dirty=true;}; t.img.src=t.url; });
+  if(tiles.size>48){ // on libère les plus anciennes
+    const old=[...tiles.entries()].sort((a,b)=>a[1].used-b[1].used).slice(0,tiles.size-40);
+    for(const [k,o] of old){ if(o.url) URL.revokeObjectURL(o.url); o.img.src=''; tiles.delete(k); }
+  }
+  return null;
+}
+
+let pulse=0;
+function makeMaskCv(){ // galeries reconnues, en cyan, à demi-résolution
+  const mk=M.mask, f=2, w=Math.ceil(mk.mw/f), h=Math.ceil(mk.mh/f), c=document.createElement('canvas'); c.width=w; c.height=h;
+  const x=c.getContext('2d'), im=x.createImageData(w,h), t=tolU();
+  for(let y=0;y<h;y++) for(let X=0;X<w;X++){ if(dist[(y*f)*mk.mw+X*f]<=t){ const o=(y*w+X)*4; im.data[o]=63; im.data[o+1]=230; im.data[o+2]=255; im.data[o+3]=255; } }
+  x.putImageData(im,0,0); return c;
+}
+function draw(ts){
+  requestAnimationFrame(draw);
+  if(!M||!$('view').classList.contains('on')) return;
+  pulse=(ts/900)%1;
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.fillStyle='#000'; g.fillRect(0,0,W,H);
+  g.save(); g.translate(W/2,H/2); g.scale(cam.s,cam.s); g.translate(-cam.x,-cam.y);
+  g.imageSmoothingQuality='high';
+  if(ov&&ov.complete&&ov.naturalWidth) g.drawImage(ov,0,0,M.w,M.h);
+  if(cam.s>0.12){
+    const [x0,y0]=toMap(0,0),[x1,y1]=toMap(W,H);
+    const q0=Math.max(0,Math.floor(x0/TILE)),q1=Math.min(M.cols-1,Math.floor(x1/TILE));
+    const r0=Math.max(0,Math.floor(y0/TILE)),r1=Math.min(M.rows-1,Math.floor(y1/TILE));
+    for(let r=r0;r<=r1;r++) for(let q=q0;q<=q1;q++){ const im=tile(q,r); if(im) g.drawImage(im,q*TILE,r*TILE); }
+  }
+  const u=1/cam.s; // 1 pixel écran en unités carte
+  if(cfg.showMask&&dist&&M.mask){ if(!maskCv) maskCv=makeMaskCv(); g.globalAlpha=.35; g.imageSmoothingEnabled=false; g.drawImage(maskCv,0,0,M.w,M.h); g.imageSmoothingEnabled=true; g.globalAlpha=1; }
+  // trace
+  if(S.trail.length>1){
+    g.lineJoin=g.lineCap='round';
+    g.beginPath(); S.trail.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));
+    g.strokeStyle='rgba(63,230,255,.25)'; g.lineWidth=10*u; g.stroke();
+    g.strokeStyle='#3fe6ff'; g.lineWidth=3*u; g.stroke();
+  }
+  // destination
+  if(S.target){
+    const [tx,ty]=S.target;
+    if(S.pos){ g.setLineDash([8*u,8*u]); g.beginPath(); g.moveTo(S.pos[0],S.pos[1]); g.lineTo(tx,ty); g.strokeStyle='rgba(255,207,58,.7)'; g.lineWidth=2*u; g.stroke(); g.setLineDash([]); }
+    g.fillStyle='#ffcf3a'; g.beginPath(); g.arc(tx,ty,9*u,0,7); g.fill();
+    g.strokeStyle='#000'; g.lineWidth=3*u; g.beginPath(); g.arc(tx,ty,4*u,0,7); g.stroke();
+  }
+  // positions possibles (filtre)
+  if(P){ g.fillStyle='rgba(200,255,150,.55)'; const d=1.6*u; for(let i=0;i<N;i++) g.fillRect(P.x[i]-d,P.y[i]-d,2*d,2*d); }
+  if(S.alt){ g.strokeStyle='#ffcf3a'; g.lineWidth=2.5*u; g.setLineDash([4*u,4*u]); g.beginPath(); g.arc(S.alt[0],S.alt[1],10*u,0,7); g.stroke(); g.setLineDash([]); }
+  // point lumineux
+  if(S.pos){
+    const [px,py]=S.pos;
+    const err=errM()*M.pxPerM;
+    if(err>0){ g.beginPath(); g.arc(px,py,err,0,7); g.fillStyle='rgba(140,255,58,.08)'; g.fill(); g.strokeStyle='rgba(140,255,58,.35)'; g.lineWidth=1.5*u; g.stroke(); }
+    // cône de direction
+    const a=mapAngle()*R;
+    g.save(); g.translate(px,py); g.rotate(a);
+    const gr=g.createRadialGradient(0,0,0,0,0,60*u); gr.addColorStop(0,'rgba(140,255,58,.55)'); gr.addColorStop(1,'rgba(140,255,58,0)');
+    g.fillStyle=gr; g.beginPath(); g.moveTo(0,0); g.arc(0,0,60*u,-Math.PI/2-0.45,-Math.PI/2+0.45); g.closePath(); g.fill();
+    g.restore();
+    const halo=g.createRadialGradient(px,py,0,px,py,(26+pulse*14)*u);
+    halo.addColorStop(0,'rgba(200,255,120,.95)'); halo.addColorStop(.35,'rgba(140,255,58,.6)'); halo.addColorStop(1,'rgba(140,255,58,0)');
+    g.fillStyle=halo; g.beginPath(); g.arc(px,py,(26+pulse*14)*u,0,7); g.fill();
+    g.fillStyle='#fff'; g.beginPath(); g.arc(px,py,6*u,0,7); g.fill();
+    g.strokeStyle='#8cff3a'; g.lineWidth=2.5*u; g.stroke();
+  }
+  // points d'échelle en cours
+  for(const p of scalePts){ g.fillStyle='#3fe6ff'; g.beginPath(); g.arc(p[0],p[1],6*u,0,7); g.fill(); }
+  if(scalePts.length===2){ g.beginPath(); g.moveTo(...scalePts[0]); g.lineTo(...scalePts[1]); g.strokeStyle='#3fe6ff'; g.lineWidth=2*u; g.stroke(); }
+  g.restore();
+}
+requestAnimationFrame(draw);
+
+/* ----- gestes : glisser, pincer, molette ----- */
+const ptrs=new Map(); let pinch=null;
+cv.addEventListener('pointerdown',e=>{ cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId,[e.clientX,e.clientY]); if(ptrs.size===2) pinch=pinchState(); });
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)) return;
+  const [ox,oy]=ptrs.get(e.pointerId); ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===1){ cam.x-=(e.clientX-ox)/cam.s; cam.y-=(e.clientY-oy)/cam.s; setFollow(false); }
+  else if(ptrs.size===2&&pinch){
+    const n=pinchState(); const f=n.d/pinch.d;
+    const [mx,my]=toMap(pinch.cx,pinch.cy);
+    cam.s=clampS(cam.s*f);
+    cam.x=mx-(n.cx-W/2)/cam.s; cam.y=my-(n.cy-H/2)/cam.s;
+    pinch=n; setFollow(false);
+  }
+  dirty=true;
+});
+const up=e=>{ ptrs.delete(e.pointerId); pinch=ptrs.size===2?pinchState():null; };
+cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+function pinchState(){ const [a,b]=[...ptrs.values()]; return {d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2}; }
+const clampS=s=>Math.max(Math.min(W/M.w,H/M.h)*0.8,Math.min(6,s));
+cv.addEventListener('wheel',e=>{ e.preventDefault(); const [mx,my]=toMap(e.clientX,e.clientY); cam.s=clampS(cam.s*Math.exp(-e.deltaY*0.0015)); cam.x=mx-(e.clientX-W/2)/cam.s; cam.y=my-(e.clientY-H/2)/cam.s; setFollow(false); },{passive:false});
+function setFollow(v){ if(follow===v) return; follow=v; $('bFollow').classList.toggle('on',v); }
+$('bFollow').onclick=()=>{ if(!S.pos) return toast('Pose d\'abord ton point de départ.'); setFollow(true); cam.x=S.pos[0]; cam.y=S.pos[1]; cam.s=Math.max(cam.s,0.6); };
+
+/* ================= Choisir un point avec la croix ================= */
+let pickCb=null;
+function pick({step='',title,text,extra='',ok='Valider ce point'},cb){
+  $('pkStep').textContent=step; $('pkTitle').textContent=title; $('pkText').textContent=text; $('pkExtra').innerHTML=extra; $('pkOk').textContent=ok;
+  $('cross').classList.add('on'); sheet('shPick'); pickCb=cb;
+}
+$('pkOk').onclick=()=>{ const cb=pickCb; if(!cb) return; pickCb=null; const r=cb([cam.x,cam.y]); if(r===false){ pickCb=cb; return; } if(!pickCb){ $('cross').classList.remove('on'); if(document.querySelector('#shPick.on')) sheet(null); } };
+$('pkCancel').onclick=()=>{ pickCb=null; scalePts=[]; $('cross').classList.remove('on'); sheet(null); };
+
+/* ----- étape 1 : échelle ----- */
+let scalePts=[];
+function startScale(first){
+  scalePts=[];
+  pick({step:first?'Réglage 1 sur 2':'Échelle',title:'Règle l\'échelle : premier point',text:'Zoome sur l\'échelle de ta carte (ou deux endroits dont tu connais la distance). Place la croix sur le début, puis valide.'},p=>{
+    scalePts=[p]; dirty=true;
+    pick({step:first?'Réglage 1 sur 2':'Échelle',title:'Deuxième point',text:'Place la croix sur la fin de la longueur connue, puis valide.'},p2=>{
+      scalePts.push(p2); dirty=true;
+      pick({step:first?'Réglage 1 sur 2':'Échelle',title:'Combien de mètres entre les deux ?',text:'Par exemple 100 si tu as visé de 0 à 100 m sur l\'échelle.',extra:'<input id="scM" type="number" inputmode="decimal" min="1" placeholder="mètres" style="margin-bottom:12px">',ok:'Enregistrer'},()=>{
+        const m=parseFloat(($('scM').value||'').replace(',','.'));
+        if(!(m>0)){ toast('Indique une distance en mètres.'); return false; }
+        const d=Math.hypot(scalePts[0][0]-scalePts[1][0],scalePts[0][1]-scalePts[1][1]);
+        if(d<5){ toast('Les deux points sont trop proches.'); return false; }
+        M.pxPerM=d/m; saveMaps(); scalePts=[]; dirty=true; hud();
+        toast(`Échelle enregistrée : la carte fait ${Math.round(M.w/M.pxPerM)} m de large.`);
+        setTimeout(()=>{ $('cross').classList.remove('on'); if(first){ $('nRange').value=M.north; $('nVal').textContent=M.north+'°'; sheet('shNorth'); } else if(!S.pos) askStart(); },0);
+      });
+      setTimeout(()=>$('scM')&&$('scM').focus(),50);
+    });
+  });
+}
+/* ----- étape 2 : nord ----- */
+$('nRange').oninput=e=>{ M.north=+e.target.value; $('nVal').textContent=M.north+'°'; updRose(); };
+$('nOk').onclick=()=>{ saveMaps(); sheet(null); askStart(); };
+function updRose(){ const t=`rotate(${M?M.north:0} 24 24)`; $('roseG').setAttribute('transform',t); $('nArrow').setAttribute('transform',t); }
+
+/* ----- départ ----- */
+function askStart(){
+  pick({title:'Où descends-tu ?',text:'Place la croix sur ton point d\'arrivée dans les catas (puits, escalier, chatière…), puis valide.',ok:'Je pars d\'ici'},p=>{
+    S=Object.assign(newSession(),{scale:S.scale,off:S.off});
+    S.pos=p; S.trail=[p.slice()]; S.fix=p.slice(); S.fixIdx=0; S.fixDist=0; pfInit(p,1);
+    setFollow(true); saveS(true); hud(); dirty=true;
+    toast('Départ posé. Appuie sur Démarrer pour suivre tes pas.');
+  });
+}
+
+/* ================= Capteurs : boussole + pas ================= */
+let heading=0, hasHeading=false, tracking=false, lastStepT=0, lp=9.81, base=9.81, above=false, simHead=0, wake=null;
+/* Direction = gyroscope (virages, insensible au métal) + boussole (corrige lentement la dérive du gyroscope).
+   gyroH : cap relatif donné par le gyroscope ; gyroOff : décalage pour le ramener au nord ; magBad : boussole en désaccord. */
+let gyroH=null, gyroOff=null, offFromCompass=false, compassH=null, compT=0, badMs=0, magBad=false, lastFuse=0;
+const hSin={s:0,c:1};
+function onOrient(e){
+  const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+  if(typeof e.webkitCompassHeading==='number'&&e.webkitCompassHeading>=0&&!(e.webkitCompassAccuracy<0)){ compassH=(e.webkitCompassHeading+so)%360; compT=performance.now(); }
+  else if(e.absolute&&typeof e.alpha==='number'){ compassH=(360-e.alpha+so)%360; compT=performance.now(); }
+  if(!e.absolute&&typeof e.alpha==='number') gyroH=(360-e.alpha+so)%360;
+  fuse();
+}
+function fuse(){
+  const now=performance.now(), dt=Math.min(500,now-(lastFuse||now)); lastFuse=now;
+  if(gyroH==null){ // pas de gyroscope : boussole seule, lissée
+    if(compassH==null) return;
+    hSin.s=hSin.s*0.8+Math.sin(compassH*R)*0.2; hSin.c=hSin.c*0.8+Math.cos(compassH*R)*0.2;
+    heading=(Math.atan2(hSin.s,hSin.c)/R+360)%360; hasHeading=true; return;
+  }
+  const fresh=compassH!=null&&now-compT<1000;
+  if(gyroOff==null||(!offFromCompass&&fresh)){ gyroOff=fresh?norm(compassH-gyroH):0; offFromCompass=fresh; }
+  else if(fresh){
+    const d=norm(compassH-(gyroH+gyroOff));
+    if(Math.abs(d)<30){ gyroOff+=d*Math.min(1,dt/30000); badMs=0; magBad=false; }   // correction douce (≈ 30 s)
+    else { badMs+=dt; magBad=true; if(badMs>20000) gyroOff+=d*Math.min(1,dt/10000); } // boussole perturbée : on attend
+  }
+  heading=(gyroH+gyroOff+720)%360; hasHeading=true;
+}
+function onMotion(e){
+  const a=e.accelerationIncludingGravity; if(!a||a.x==null) return;
+  const m=Math.hypot(a.x,a.y,a.z);
+  lp+=(m-lp)*0.3; base+=(m-base)*0.02;
+  const d=lp-base, now=performance.now(), thr=SENS[cfg.sens];
+  if(!above&&d>thr&&now-lastStepT>280){ above=true; lastStepT=now; step(); }
+  else if(above&&d<thr*0.3) above=false;
+}
+const curHeading=()=>cfg.sim?simHead:heading;
+const mapAngle=()=>norm(curHeading()-(M?M.north:0)+S.off);   // direction dans le repère de l'image, sens horaire depuis le haut
+
+/* ================= Galeries reconnues + filtre à particules ================= */
+/* La carte est lue une fois : les pixels vert vif (étage supérieur) et orange (étage inférieur) sont des galeries.
+   On garde pour chaque case de 2 px la distance à la galerie la plus proche. */
+const CELL=2, N=500;
+let dist=null, P=null, maskCv=null;
+const isGal=(r,g,b)=>(g>150&&g-r>45&&g-b>90)||(r>170&&g>100&&g<205&&r-g>30&&b<100);
+async function buildMask(m){
+  const mw=Math.ceil(m.w/CELL), mh=Math.ceil(m.h/CELL), d=new Uint8Array(mw*mh).fill(255);
+  const c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true});
+  let n=0, cnt=0;
+  for(let r=0;r<m.rows;r++) for(let q=0;q<m.cols;q++){
+    const b=await get(`${m.id}:${q}:${r}`); if(!b) continue;
+    const im=new Image(), u=URL.createObjectURL(b); im.src=u; await im.decode();
+    c.width=im.naturalWidth; c.height=im.naturalHeight; x.drawImage(im,0,0); URL.revokeObjectURL(u);
+    const px=x.getImageData(0,0,c.width,c.height).data, W0=c.width;
+    for(let y=0;y<c.height;y++){ const row=((r*TILE+y)/CELL|0)*mw; for(let xx=0;xx<W0;xx++){ const o=(y*W0+xx)*4; if(isGal(px[o],px[o+1],px[o+2])){ const i=row+((q*TILE+xx)/CELL|0); if(d[i]) {d[i]=0;cnt++;} } } }
+    n++; $('busyP').style.width=(n/(m.cols*m.rows)*100)+'%'; $('busyS').textContent=`Repérage des galeries : ${n} sur ${m.cols*m.rows}`;
+  }
+  c.width=c.height=1;
+  // distance de chanfrein (3 = une case, 4 = diagonale)
+  for(let y=0;y<mh;y++) for(let x=0;x<mw;x++){ const i=y*mw+x; let v=d[i]; if(!v) continue;
+    if(x>0) v=Math.min(v,d[i-1]+3); if(y>0){ v=Math.min(v,d[i-mw]+3); if(x>0) v=Math.min(v,d[i-mw-1]+4); if(x<mw-1) v=Math.min(v,d[i-mw+1]+4); } d[i]=Math.min(255,v); }
+  for(let y=mh-1;y>=0;y--) for(let x=mw-1;x>=0;x--){ const i=y*mw+x; let v=d[i]; if(!v) continue;
+    if(x<mw-1) v=Math.min(v,d[i+1]+3); if(y<mh-1){ v=Math.min(v,d[i+mw]+3); if(x<mw-1) v=Math.min(v,d[i+mw+1]+4); if(x>0) v=Math.min(v,d[i+mw-1]+4); } d[i]=Math.min(255,v); }
+  m.mask={mw,mh,frac:cnt/(mw*mh)}; saveMaps(); await put(m.id+':dist',d);
+  return d;
+}
+const tolU=()=>Math.max(1.5,cfg.tolM*M.pxPerM/CELL)*3;   // tolérance autour du trait de galerie, en unités de distance
+function free(x,y){ const mk=M.mask, j=x/CELL|0, i=y/CELL|0; if(j<0||i<0||j>=mk.mw||i>=mk.mh) return false; return dist[i*mk.mw+j]<=tolU(); }
+const matchOn=()=>!!(cfg.snap&&dist&&M.mask&&M.mask.frac>0.0005&&M.pxPerM);
+function gauss(){ let u=0; while(!u) u=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random()); }
+function spawn(i,p,s){ // place la particule i près de p, dans une galerie si possible
+  let x,y,t=0; do{ x=p[0]+gauss()*s; y=p[1]+gauss()*s; }while(!free(x,y)&&++t<30);
+  if(t>=30){ x=p[0]; y=p[1]; }
+  P.x[i]=x; P.y[i]=y;
+}
+function pfInit(p,sigM){
+  if(!matchOn()||!p){ P=null; return; }
+  const old=P;
+  P={x:new Float64Array(N),y:new Float64Array(N),b:new Float64Array(N),k:new Float64Array(N),w:new Float64Array(N).fill(1/N),off:0,bad:0};
+  for(let i=0;i<N;i++){ spawn(i,p,sigM*M.pxPerM); P.b[i]=old?old.b[i]:gauss()*4; P.k[i]=old?old.k[i]:1+gauss()*0.12; }
+}
+function pfStep(len,a){
+  const px=M.pxPerM; let sum=0, ok=0;
+  for(let i=0;i<N;i++){
+    const ai=(a+P.b[i]+gauss()*5)*R, L=len*P.k[i]*(1+gauss()*0.08)*px;
+    const nx=P.x[i]+Math.sin(ai)*L, ny=P.y[i]-Math.cos(ai)*L;
+    const f=free(nx,ny)&&free((nx+P.x[i])/2,(ny+P.y[i])/2);
+    if(f) ok++; else P.w[i]*=0.02;            // traverser la roche : hypothèse presque éliminée
+    P.x[i]=nx; P.y[i]=ny; P.b[i]+=gauss()*0.4; P.k[i]=Math.min(1.4,Math.max(0.7,P.k[i]+gauss()*0.004)); sum+=P.w[i];
+  }
+  let ess=0; for(let i=0;i<N;i++){ P.w[i]/=sum; ess+=P.w[i]*P.w[i]; }
+  P.off=1-ok/N;
+  P.bad=P.off>0.7?P.bad+1:0;
+  if(P.bad>=3){ // tout le monde est dans la roche : on se redéploie dans les galeries autour de l'estimation
+    const e=pfEstimate(), sg=Math.max(6,0.12*S.fixDist)*M.pxPerM; for(let i=0;i<N;i++){ spawn(i,e.pos,sg); P.w[i]=1/N; } P.bad=0; return pfEstimate();
+  }
+  if(1/ess<N/2){ // rééchantillonnage systématique
+    const nx=new Float64Array(N),ny=new Float64Array(N),nb=new Float64Array(N),nk=new Float64Array(N);
+    let c=P.w[0], j=0; const u0=Math.random()/N;
+    for(let i=0;i<N;i++){ const u=u0+i/N; while(u>c&&j<N-1){ j++; c+=P.w[j]; } nx[i]=P.x[j]+gauss()*0.3*px; ny[i]=P.y[j]+gauss()*0.3*px; nb[i]=P.b[j]; nk[i]=P.k[j]; }
+    Object.assign(P,{x:nx,y:ny,b:nb,k:nk}); P.w.fill(1/N);
+    // on garde quelques hypothèses fraîches dans les galeries voisines, pour pouvoir changer d'avis
+    const e=pfEstimate(); const sg=Math.max(4,0.06*S.fixDist)*M.pxPerM; for(let i=0;i<N*0.04;i++) spawn(Math.random()*N|0,e.pos,sg);
+  }
+  return pfEstimate();
+}
+function cluster(sel){
+  const g=4*M.pxPerM, cells=new Map();
+  for(const i of sel){ const k=Math.floor(P.x[i]/g)+','+Math.floor(P.y[i]/g); cells.set(k,(cells.get(k)||0)+P.w[i]); }
+  let best=null,bw=-1;
+  for(const k of cells.keys()){ const [a,b]=k.split(',').map(Number); let s=0; for(let da=-1;da<=1;da++) for(let db=-1;db<=1;db++) s+=cells.get((a+da)+','+(b+db))||0; if(s>bw){bw=s;best=[(a+.5)*g,(b+.5)*g];} }
+  const r2=(8*M.pxPerM)**2; let W=0,mx=0,my=0; const inC=[];
+  for(const i of sel){ if((P.x[i]-best[0])**2+(P.y[i]-best[1])**2<r2){ inC.push(i); W+=P.w[i]; mx+=P.w[i]*P.x[i]; my+=P.w[i]*P.y[i]; } }
+  mx/=W; my/=W; let v=0; for(const i of inC) v+=P.w[i]*((P.x[i]-mx)**2+(P.y[i]-my)**2);
+  return {pos:[mx,my],w:W,sd:Math.sqrt(v/W)/M.pxPerM,inC};
+}
+function pfEstimate(){
+  const all=[...Array(N).keys()], main=cluster(all);
+  const inMain=new Set(main.inC), rest=all.filter(i=>!inMain.has(i));
+  let alt=null;
+  if(1-main.w>0.2&&rest.length){ const c=cluster(rest); if(c.w>0.15) alt=c.pos; }
+  return {pos:main.pos,sd:main.sd,alt};
+}
+function step(){
+  if(!S.pos||!M.pxPerM) return;
+  const len=cfg.stepLen*S.scale;
+  if(P){ const e=pfStep(len,mapAngle()); S.pos=e.pos; S.sd=e.sd; S.alt=e.alt; }
+  else { const a=mapAngle()*R, px=len*M.pxPerM; S.pos=[S.pos[0]+Math.sin(a)*px,S.pos[1]-Math.cos(a)*px]; }
+  S.steps++; S.dist+=len; S.fixDist+=len;
+  const last=S.trail[S.trail.length-1];
+  const prev=S.trail.length>1&&S.trail.length-1>S.fixIdx?S.trail[S.trail.length-2]:last;
+  if(S.trail.length-1<=S.fixIdx||Math.hypot(prev[0]-last[0],prev[1]-last[1])>=M.pxPerM*1.5) S.trail.push(S.pos.slice());
+  else S.trail[S.trail.length-1]=S.pos.slice();
+  if(S.trail.length>6000) { S.trail.splice(0,1000); S.fixIdx=Math.max(0,S.fixIdx-1000); }
+  if(follow){ cam.x=S.pos[0]; cam.y=S.pos[1]; }
+  saveS(); hud(); dirty=true;
+}
+
+async function startTracking(){
+  if(!M.pxPerM) return startScale(false);
+  if(!S.pos) return askStart();
+  if(!cfg.sim){
+    try{
+      if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){ const p=await DeviceMotionEvent.requestPermission(); if(p!=='granted') throw 0; }
+      if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){ const p=await DeviceOrientationEvent.requestPermission(); if(p!=='granted') throw 0; }
+    }catch(e){ toast('Capteurs refusés. Autorise « Mouvement et orientation » dans les réglages du navigateur. Mode simulation activé.',7000); cfg.sim=true; saveCfg(); }
+  }
+  tracking=true;
+  if(!cfg.sim){
+    gyroH=null; gyroOff=null; offFromCompass=false; compassH=null; magBad=false; badMs=0;
+    addEventListener('devicemotion',onMotion);
+    addEventListener('deviceorientation',onOrient);
+    if('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute',onOrient);
+    setTimeout(()=>{ if(tracking&&!cfg.sim&&!hasHeading){ toast('Aucune boussole détectée ici. Passage en mode simulation pour essayer l\'appli.',6000); cfg.sim=true; saveCfg(); applySim(); } },2500);
+  }
+  try{ wake=await navigator.wakeLock?.request('screen'); }catch(e){}
+  applySim(); setStartBtn(); hud();
+}
+function stopTracking(){
+  tracking=false;
+  removeEventListener('devicemotion',onMotion); removeEventListener('deviceorientationabsolute',onOrient); removeEventListener('deviceorientation',onOrient);
+  try{ wake&&wake.release(); }catch(e){} wake=null;
+  applySim(); setStartBtn(); saveS(true); hud();
+}
+document.addEventListener('visibilitychange',async()=>{ if(tracking&&document.visibilityState==='visible'){ try{ wake=await navigator.wakeLock?.request('screen'); }catch(e){} } if(document.visibilityState==='hidden') saveS(true); });
+function setStartBtn(){ const b=$('bStart'); b.classList.toggle('on',tracking); b.querySelector('span').textContent=tracking?'Pause':'Démarrer'; b.querySelector('svg').innerHTML=tracking?'<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>'; }
+$('bStart').onclick=()=>tracking?stopTracking():startTracking();
+
+/* ----- simulation (pour essayer à la maison) ----- */
+function applySim(){ $('pad').classList.toggle('on',tracking&&cfg.sim); $('sSim').textContent=cfg.sim?'Simulation : oui':'Simulation : non'; }
+$('sL').onclick=()=>{ simHead=(simHead+345)%360; dirty=true; };
+$('sR').onclick=()=>{ simHead=(simHead+15)%360; dirty=true; };
+let holdT=null;
+$('sStep').addEventListener('pointerdown',()=>{ step(); holdT=setInterval(step,450); });
+for(const ev of ['pointerup','pointerleave','pointercancel']) $('sStep').addEventListener(ev,()=>clearInterval(holdT));
+
+/* ================= Recalage ================= */
+const errM=()=>!S.pos?0:P?Math.max(1.5,2*(S.sd||0)+0.5):2+0.08*S.fixDist;
+$('bHere').onclick=()=>{
+  if(!M.pxPerM) return startScale(false);
+  if(!S.pos) return askStart();
+  cam.x=S.pos[0]; cam.y=S.pos[1]; setFollow(false);
+  pick({title:'Où es-tu vraiment ?',text:'Déplace la carte pour mettre la croix sur l\'endroit où tu te trouves, puis valide. Le point et ta trace seront corrigés.',ok:'Je suis ici'},p=>recal(p));
+};
+function recal(pt){
+  const P0=S.fix||S.pos, Pe=S.pos;
+  S.hist.push({pos:Pe.slice(),trail:S.trail.slice(S.fixIdx),fix:S.fix,fixIdx:S.fixIdx,fixDist:S.fixDist,scale:S.scale,off:S.off});
+  if(S.hist.length>5) S.hist.shift();
+  const ve=[Pe[0]-P0[0],Pe[1]-P0[1]], vt=[pt[0]-P0[0],pt[1]-P0[1]];
+  const le=Math.hypot(...ve), lt=Math.hypot(...vt);
+  let msg='Position recalée.';
+  // apprentissage : longueur de pas et décalage de boussole
+  if(le>15*M.pxPerM&&lt>5*M.pxPerM){
+    const ratio=lt/le, dA=norm((Math.atan2(vt[0],-vt[1])-Math.atan2(ve[0],-ve[1]))/R);
+    if(ratio>0.5&&ratio<2&&Math.abs(dA)<60){
+      S.scale=Math.min(1.6,Math.max(0.6,S.scale*(1+0.5*(ratio-1))));
+      S.off=Math.max(-45,Math.min(45,norm(S.off+0.5*dA)));
+      msg+=` Correction apprise : pas ×${S.scale.toFixed(2)}, boussole ${S.off>=0?'+':''}${Math.round(S.off)}°.`;
+    }
+  }
+  // on redresse la trace depuis le dernier recalage
+  const seg=S.trail.length-1-S.fixIdx, dx=pt[0]-Pe[0], dy=pt[1]-Pe[1];
+  for(let i=S.fixIdx+1;i<S.trail.length;i++){ const f=(i-S.fixIdx)/seg; S.trail[i]=[S.trail[i][0]+dx*f,S.trail[i][1]+dy*f]; }
+  S.pos=pt.slice(); S.trail.push(pt.slice()); S.fix=pt.slice(); S.fixIdx=S.trail.length-1; S.fixDist=0; S.alt=null; S.sd=0; pfInit(pt,1);
+  setFollow(true); cam.x=pt[0]; cam.y=pt[1];
+  saveS(true); hud(); dirty=true; toast(msg,4500);
+}
+$('bUndo').onclick=()=>{
+  const h=S.hist.pop(); if(!h) return toast('Aucun recalage à annuler.');
+  S.trail=S.trail.slice(0,h.fixIdx).concat(h.trail);
+  Object.assign(S,{pos:h.pos,fix:h.fix,fixIdx:h.fixIdx,fixDist:h.fixDist,scale:h.scale,off:h.off});
+  S.alt=null; pfInit(S.pos,Math.max(2,errM()/2)); cam.x=S.pos[0]; cam.y=S.pos[1]; saveS(true); hud(); dirty=true; toast('Dernier recalage annulé.');
+};
+
+/* ================= Destination (à vol d'oiseau) ================= */
+$('bTarget').onclick=()=>{
+  if(S.target){ S.target=null; saveS(true); hud(); dirty=true; return toast('Destination effacée.'); }
+  if(!M.pxPerM) return startScale(false);
+  setFollow(false);
+  pick({title:'Où veux-tu aller ?',text:'Place la croix sur ta destination. L\'appli t\'indiquera sa direction et sa distance à vol d\'oiseau (pas encore le chemin par les galeries).',ok:'Aller ici'},p=>{ S.target=p; saveS(true); hud(); dirty=true; });
+};
+
+/* ================= HUD ================= */
+function hud(){
+  if(!M||!S) return;
+  $('hSteps').textContent=S.steps;
+  $('hDist').textContent=Math.round(S.dist)+' m';
+  $('hErr').textContent=S.pos?'± '+Math.round(errM())+' m':'–';
+  let msg='';
+  if(!M.pxPerM) msg='Échelle à régler';
+  else if(!S.pos) msg='Pose ton point de départ';
+  else if(S.target){
+    const dx=S.target[0]-S.pos[0], dy=S.target[1]-S.pos[1];
+    const dm=Math.hypot(dx,dy)/M.pxPerM;
+    const geo=norm(Math.atan2(dx,-dy)/R+M.north-S.off);
+    const turn=norm(geo-curHeading());
+    msg=dm<5?'Tu es arrivée à destination (à quelques mètres près).':`Destination : ${Math.round(dm)} m à vol d'oiseau, ${Math.abs(turn)<20?'droit devant':turn>0?'sur ta droite ('+Math.round(turn)+'°)':'sur ta gauche ('+Math.round(-turn)+'°)'}`;
+  }
+  if(!S.target||!S.pos){
+    if(S.alt) msg='Deux passages possibles (cercle jaune) : recale-toi au prochain repère.';
+    else if(P&&P.off>0.9&&tracking) msg='Tu sembles hors des galeries dessinées sur la carte.';
+    else if(tracking&&magBad&&!cfg.sim) msg='Boussole perturbée (métal ?) : les virages restent suivis au gyroscope.';
+    else if(tracking&&errM()>25) msg='Incertitude élevée : recale-toi dès que tu reconnais un lieu.';
+  }
+  $('hMsg').textContent=msg;
+  $('bTarget').classList.toggle('on',!!S.target);
+}
+setInterval(()=>{ if(M&&S&&S.target&&$('view').classList.contains('on')) hud(); },500);
+
+/* ================= Réglages ================= */
+const SENSN=['','très faible','faible','moyenne','forte','très forte'];
+function fillSet(){
+  $('sLen').value=cfg.stepLen; $('sLenV').textContent=cfg.stepLen.toFixed(2)+' m';
+  $('sSens').value=cfg.sens; $('sSensV').textContent=SENSN[cfg.sens];
+  $('sNorth').value=M.north; $('sNorthV').textContent=M.north+'°';
+  $('sLearn').textContent=`Correction apprise sur cette carte : pas ×${S.scale.toFixed(2)}, boussole ${S.off>=0?'+':''}${Math.round(S.off)}°. Elle s'ajuste à chaque recalage.`;
+  applySim();
+  $('sSnap').textContent='Coller aux galeries : '+(cfg.snap?'oui':'non');
+  $('sMask').textContent=(cfg.showMask?'Masquer':'Voir')+' les galeries';
+  $('sMaskInfo').textContent=!M.mask?'Galeries pas encore repérées.':M.mask.frac<0.0005?'Aucune galerie reconnue sur cette carte : le point avance à l\'estime seulement.':'Galeries reconnues : traits vert vif et orange de la carte. Le point ne peut pas traverser la roche.';
+}
+$('sSnap').onclick=()=>{ cfg.snap=!cfg.snap; saveCfg(); pfInit(cfg.snap?S.pos:null,Math.max(2,errM()/2)); S.alt=null; fillSet(); hud(); };
+$('sMask').onclick=()=>{ cfg.showMask=!cfg.showMask; saveCfg(); fillSet(); };
+$('bSet').onclick=()=>{ fillSet(); sheet('shSet'); };
+$('sClose').onclick=()=>sheet(null);
+$('sLen').oninput=e=>{ cfg.stepLen=+e.target.value; saveCfg(); fillSet(); };
+$('sSens').oninput=e=>{ cfg.sens=+e.target.value; saveCfg(); fillSet(); };
+$('sNorth').oninput=e=>{ M.north=+e.target.value; saveMaps(); updRose(); fillSet(); dirty=true; };
+$('sScale').onclick=()=>{ sheet(null); startScale(false); };
+$('sSim').onclick=()=>{ cfg.sim=!cfg.sim; saveCfg(); if(tracking){ stopTracking(); startTracking(); } fillSet(); };
+$('sReset').onclick=e=>{
+  const b=e.target; if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Confirmer ?'; setTimeout(()=>{b.textContent='Effacer le parcours';delete b.dataset.sure;},3000); return; }
+  stopTracking(); S=Object.assign(newSession(),{scale:S.scale,off:S.off}); P=null; saveS(true); hud(); dirty=true; sheet(null); askStart();
+};
+
+/* ================= Démarrage ================= */
+window.__fa={cam:(x,y,s)=>{cam.x=x;cam.y=y;if(s)cam.s=s;},state:()=>({S,M,cam,P}),free:(x,y)=>free(x,y),walk:h=>{simHead=h;step();},orient:onOrient,fused:()=>heading}; // pour les tests
+renderHome();
+if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+}
+</script>
+</body>
+</html>
