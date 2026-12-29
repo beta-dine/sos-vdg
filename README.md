@@ -1,4 +1,4 @@
-# Fil d'Ariane
+# SOS VDG
 
 Appli web pour téléphone : suivi de position à l'estime (pas + gyroscope + boussole) sur une carte importée, pour les réseaux souterrains sans GPS.
 
