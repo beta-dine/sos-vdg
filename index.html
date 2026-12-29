@@ -62,7 +62,7 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--neon)}
 .hud .wide{grid-column:1/-1;font-size:13px;color:var(--warn)}
 .hud .wide:empty{display:none}
 .round{width:48px;height:48px;padding:0;border-radius:50%;background:#000c;display:grid;place-items:center;font-size:20px}
-.bar{position:absolute;left:0;right:0;bottom:0;padding:8px 8px calc(8px + var(--sab));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:linear-gradient(transparent,#000 40%)}
+.bar{position:absolute;left:0;right:0;bottom:0;padding:8px 8px calc(8px + var(--sab));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:linear-gradient(transparent,#000 40%)}
 .bar button{min-height:56px;padding:4px 2px;font-size:13px;line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#0a1322}
 .bar button svg{width:22px;height:22px}
 .bar button.on{background:var(--neon);color:#00122a}
@@ -122,6 +122,7 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--neon)}
   <div class="notes">
    <p><b>Comment ça marche.</b> Le GPS ne capte pas sous terre. L'appli compte tes pas (accéléromètre) et suit tes virages (gyroscope, recalé doucement par la boussole). Elle reconnaît les galeries dessinées sur ta carte et empêche le point de traverser la roche : chaque virage aide à te situer. Le cercle montre la marge d'erreur.</p>
    <p><b>Recale-toi souvent.</b> À chaque carrefour, plaque ou salle que tu reconnais, touche « Je suis ici ». L'appli corrige aussi ta longueur de pas et la boussole à partir de l'écart.</p>
+   <p><b>Étalonne ton pas.</b> Touche « Étalonner », choisis un départ et une arrivée sur la carte, puis fais le trajet : l'appli compte tes pas entre les deux et en déduit leur longueur.</p>
    <p><b>Avant de descendre.</b> Ouvre l'appli une fois avec du réseau et ajoute-la à l'écran d'accueil. Tes cartes restent dans le téléphone. Tiens le téléphone à plat devant toi, haut de l'écran vers où tu marches. Les rails et le métal peuvent dévier la boussole.</p>
    <p>Ne remplace pas ta carte papier ni ta lampe de secours.</p>
   </div>
@@ -151,6 +152,7 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--neon)}
   <button id="bStart"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Démarrer</span></button>
   <button id="bHere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Je suis ici</span></button>
   <button id="bUndo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span>Annuler recalage</span></button>
+  <button id="bCal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/><path d="M8 12h8M10 9v6M14 9v6"/></svg><span>Étalonner</span></button>
   <button id="bSet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>Réglages</span></button>
  </div>
  <div id="toast"></div>
@@ -179,7 +181,7 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--neon)}
  <div class="sheet" id="shSet">
   <h2>Réglages</h2>
   <label>Longueur de ton pas : <span class="val" id="sLenV"></span></label>
-  <input type="range" id="sLen" min="0.35" max="1.0" step="0.01">
+  <input type="range" id="sLen" min="0.3" max="1.1" step="0.01">
   <p style="font-size:13px;margin-top:4px" id="sLearn"></p>
   <label>Sensibilité du compteur de pas : <span class="val" id="sSensV"></span></label>
   <input type="range" id="sSens" min="1" max="5" step="1">
@@ -198,6 +200,14 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--neon)}
    <button id="sReset">Effacer le parcours</button>
    <button class="go" id="sClose">Fermer</button>
   </div>
+ </div>
+
+ <!-- Panneau : étalonnage du pas -->
+ <div class="sheet" id="shCal">
+  <h2 id="calTitle"></h2>
+  <p id="calText"></p>
+  <div id="calN" style="font:700 44px 'Barlow Condensed',sans-serif;text-align:center;margin-bottom:12px" aria-live="polite"></div>
+  <div class="row"><button class="ghost" id="calCancel">Annuler</button><button class="go" id="calGo"></button></div>
  </div>
 </section>
 
@@ -336,7 +346,7 @@ async function openMap(id,fresh){
   if(!M.pxPerM) startScale(true);
   else if(!S.pos) askStart();
 }
-$('back').onclick=()=>{ stopTracking(); saveS(true); sheet(null); pickCb=null; $('cross').classList.remove('on'); show('home'); renderHome(); };
+$('back').onclick=()=>{ calEnd(); stopTracking(); saveS(true); sheet(null); pickCb=null; $('cross').classList.remove('on'); show('home'); renderHome(); };
 
 function resize(){ dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; dirty=true; }
 addEventListener('resize',resize);
@@ -414,6 +424,11 @@ function draw(ts){
     g.fillStyle='#fff'; g.beginPath(); g.arc(px,py,6*u,0,7); g.fill();
     g.strokeStyle='#4da6ff'; g.lineWidth=2.5*u; g.stroke();
   }
+  // étalonnage : départ, arrivée et trajet mesuré
+  if(cal){
+    if(cal.path){ g.lineJoin=g.lineCap='round'; g.beginPath(); cal.path.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])); g.strokeStyle='#000'; g.lineWidth=8*u; g.stroke(); g.strokeStyle='#ffcf3a'; g.lineWidth=4*u; g.stroke(); }
+    for(const [p,t] of [[cal.a,'D'],[cal.b,'A']]) if(p){ g.beginPath(); g.arc(p[0],p[1],12*u,0,7); g.fillStyle='#ffcf3a'; g.fill(); g.fillStyle='#000'; g.font=`700 ${15*u}px sans-serif`; g.textAlign='center'; g.textBaseline='middle'; g.fillText(t,p[0],p[1]); }
+  }
   // points d'échelle en cours
   for(const p of scalePts){ g.fillStyle='#3fe6ff'; g.beginPath(); g.arc(p[0],p[1],6*u,0,7); g.fill(); }
   if(scalePts.length===2){ g.beginPath(); g.moveTo(...scalePts[0]); g.lineTo(...scalePts[1]); g.strokeStyle='#3fe6ff'; g.lineWidth=2*u; g.stroke(); }
@@ -452,7 +467,7 @@ function pick({step='',title,text,extra='',ok='Valider ce point'},cb){
   $('cross').classList.add('on'); sheet('shPick'); pickCb=cb;
 }
 $('pkOk').onclick=()=>{ const cb=pickCb; if(!cb) return; pickCb=null; const r=cb([cam.x,cam.y]); if(r===false){ pickCb=cb; return; } if(!pickCb){ $('cross').classList.remove('on'); if(document.querySelector('#shPick.on')) sheet(null); } };
-$('pkCancel').onclick=()=>{ pickCb=null; scalePts=[]; $('cross').classList.remove('on'); sheet(null); };
+$('pkCancel').onclick=()=>{ pickCb=null; if(cal) calEnd(); scalePts=[]; $('cross').classList.remove('on'); sheet(null); };
 
 /* ----- étape 1 : échelle ----- */
 let scalePts=[];
@@ -524,7 +539,7 @@ function onMotion(e){
   const m=Math.hypot(a.x,a.y,a.z);
   lp+=(m-lp)*0.3; base+=(m-base)*0.02;
   const d=lp-base, now=performance.now(), thr=SENS[cfg.sens];
-  if(!above&&d>thr&&now-lastStepT>280){ above=true; lastStepT=now; step(); }
+  if(!above&&d>thr&&now-lastStepT>280){ above=true; lastStepT=now; cal&&cal.phase==='walk'?calStep():step(); }
   else if(above&&d<thr*0.3) above=false;
 }
 const curHeading=()=>cfg.sim?simHead:heading;
@@ -629,13 +644,17 @@ function step(){
   saveS(); hud(); dirty=true;
 }
 
+async function askSensors(){
+  if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){ const p=await DeviceMotionEvent.requestPermission(); if(p!=='granted') throw 0; }
+  if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){ const p=await DeviceOrientationEvent.requestPermission(); if(p!=='granted') throw 0; }
+}
 async function startTracking(){
+  if(cal) calEnd();
   if(!M.pxPerM) return startScale(false);
   if(!S.pos) return askStart();
   if(!cfg.sim){
     try{
-      if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){ const p=await DeviceMotionEvent.requestPermission(); if(p!=='granted') throw 0; }
-      if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){ const p=await DeviceOrientationEvent.requestPermission(); if(p!=='granted') throw 0; }
+      await askSensors();
     }catch(e){ toast('Capteurs refusés. Autorise « Mouvement et orientation » dans les réglages du navigateur. Mode simulation activé.',7000); cfg.sim=true; saveCfg(); }
   }
   tracking=true;
@@ -658,6 +677,106 @@ function stopTracking(){
 document.addEventListener('visibilitychange',async()=>{ if(tracking&&document.visibilityState==='visible'){ try{ wake=await navigator.wakeLock?.request('screen'); }catch(e){} } if(document.visibilityState==='hidden') saveS(true); });
 function setStartBtn(){ const b=$('bStart'); b.classList.toggle('on',tracking); b.querySelector('span').textContent=tracking?'Pause':'Démarrer'; b.querySelector('svg').innerHTML=tracking?'<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>'; }
 $('bStart').onclick=()=>tracking?stopTracking():startTracking();
+
+/* ================= Étalonnage du pas ================= */
+/* Départ et arrivée se choisissent sur la carte ; la distance est celle du trajet par les galeries, et l'appli compte les pas entre les deux. */
+let cal=null, calWake=null;   // {phase:'pick'|'ready'|'walk'|'done', a, b, path, m, n, len, resume}
+const fr=(v,d=0)=>v.toFixed(d).replace('.',',');
+/* Plus court trajet par les galeries entre deux points (Dijkstra sur les cases de la carte). null si elles ne se rejoignent pas. */
+function galPath(a,b){
+  const mk=M.mask, tol=tolU(), mar=60*M.pxPerM/CELL;
+  const x0=Math.max(0,Math.floor(Math.min(a[0],b[0])/CELL-mar)), y0=Math.max(0,Math.floor(Math.min(a[1],b[1])/CELL-mar));
+  const x1=Math.min(mk.mw-1,Math.ceil(Math.max(a[0],b[0])/CELL+mar)), y1=Math.min(mk.mh-1,Math.ceil(Math.max(a[1],b[1])/CELL+mar));
+  const w=x1-x0+1, h=y1-y0+1; if(w<2||h<2||w*h>9e6) return null;
+  const D=(x,y)=>dist[(y+y0)*mk.mw+x+x0];
+  const near=p=>{ const cx=Math.round(p[0]/CELL-x0), cy=Math.round(p[1]/CELL-y0), rad=Math.ceil(5*M.pxPerM/CELL); let best=-1,bd=1e9;
+    for(let y=Math.max(0,cy-rad);y<=Math.min(h-1,cy+rad);y++) for(let x=Math.max(0,cx-rad);x<=Math.min(w-1,cx+rad);x++){ if(D(x,y)>tol) continue; const d=(x-cx)**2+(y-cy)**2; if(d<bd){bd=d;best=y*w+x;} } return best; };
+  const s=near(a), t=near(b); if(s<0||t<0) return null;
+  const cost=new Float32Array(w*h).fill(Infinity), prev=new Int32Array(w*h).fill(-1);
+  const hk=[], hv=[];   // tas binaire (coût, case)
+  const push=(k,v)=>{ let i=hk.length; hk.push(k); hv.push(v); while(i){ const p=(i-1)>>1; if(hk[p]<=k) break; hk[i]=hk[p]; hv[i]=hv[p]; i=p; } hk[i]=k; hv[i]=v; };
+  const pop=()=>{ const v=hv[0], k=hk.pop(), z=hv.pop(), n=hk.length; if(n){ let i=0; for(;;){ let c=2*i+1; if(c>=n) break; if(c+1<n&&hk[c+1]<hk[c]) c++; if(hk[c]>=k) break; hk[i]=hk[c]; hv[i]=hv[c]; i=c; } hk[i]=k; hv[i]=z; } return v; };
+  const done=new Uint8Array(w*h); cost[s]=0; push(0,s);
+  while(hk.length){
+    const i=pop(); if(done[i]) continue; done[i]=1; if(i===t) break;
+    const x=i%w, y=(i/w)|0;
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ if(!dx&&!dy) continue; const X=x+dx, Y=y+dy; if(X<0||Y<0||X>=w||Y>=h) continue;
+      const d=D(X,Y); if(d>tol) continue; const j=Y*w+X; if(done[j]) continue;
+      const c=cost[i]+(dx&&dy?Math.SQRT2:1)*(1+d/3); if(c<cost[j]){ cost[j]=c; prev[j]=i; push(c,j); } }
+  }
+  if(!done[t]) return null;
+  let pts=[]; for(let i=t;i>=0;i=prev[i]) pts.push([(i%w+x0+.5)*CELL,(((i/w)|0)+y0+.5)*CELL]); pts.reverse();
+  // tendre le trajet : on coupe tout droit tant que la ligne reste dans les galeries (sinon la grille allonge les diagonales)
+  const see=(p,q)=>{ const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/CELL*2); for(let k=1;k<n;k++) if(!free(p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n)) return false; return true; };
+  const out=[pts[0]]; let i=0; while(i<pts.length-1){ let j=i+1; for(let k=i+2;k<pts.length;k++) if(see(pts[i],pts[k])) j=k; else if(k-j>40) break; out.push(pts[j]); i=j; }
+  return out;
+}
+function calUI(){
+  const ph=cal.phase, m=fr(cal.m);
+  $('calTitle').textContent=ph==='ready'?'Va au départ':ph==='walk'?"Marche jusqu'à l'arrivée":'Ton pas est mesuré';
+  $('calN').textContent=ph==='ready'?m+' m':ph==='walk'?cal.n+' pas':fr(cal.len,2)+' m';
+  $('calText').textContent=ph==='ready'?(cal.gal?'Longueur du trajet jaune entre D et A. Place-toi en D, téléphone à plat devant toi, puis touche « Je pars ».':"Attention : aucun passage reconnu entre ces deux points, la distance est à vol d'oiseau. Ne continue que si la galerie est droite. Place-toi en D, puis touche « Je pars ».")
+    :ph==='walk'?`Suis le trajet jaune (${m} m), à ton allure normale et sans détour. Une fois en A, touche « Je suis arrivée ».`
+    :`${cal.n} pas sur ${m} m. L'ancien réglage était de ${fr(cfg.stepLen*S.scale,2)} m. En enregistrant, ta position est aussi placée au point d'arrivée.`;
+  $('calGo').textContent=ph==='ready'?'Je pars':ph==='walk'?'Je suis arrivée':'Enregistrer';
+  $('calCancel').textContent=ph==='done'?'Recommencer':'Annuler';
+  dirty=true;
+}
+function calStep(){ cal.n++; calUI(); }
+function calListen(on){
+  removeEventListener('devicemotion',onMotion);
+  if(on) addEventListener('devicemotion',onMotion); else { try{ calWake&&calWake.release(); }catch(e){} calWake=null; }
+}
+function calEnd(){ if(!cal) return; calListen(false); cal=null; dirty=true; if($('shCal').classList.contains('on')) sheet(null); }
+function calView(){ // cadre le trajet au-dessus du panneau
+  const xs=cal.path.map(p=>p[0]), ys=cal.path.map(p=>p[1]), a=Math.min(...xs), b=Math.max(...xs), c=Math.min(...ys), d=Math.max(...ys);
+  setFollow(false); cam.s=clampS(Math.min((W-90)/Math.max(1,b-a),(H*0.38)/Math.max(1,d-c),3)); cam.x=(a+b)/2; cam.y=(c+d)/2+H*0.14/cam.s;
+}
+function calStart(){
+  if(!M.pxPerM) return startScale(false);
+  const resume=tracking||!!(cal&&cal.resume); if(tracking) stopTracking(); calEnd();
+  const c=cal={phase:'pick',a:null,b:null,path:null,m:0,n:0,len:0,gal:false,resume};
+  if(S.pos){ setFollow(false); cam.x=S.pos[0]; cam.y=S.pos[1]; }
+  const go=(txt)=>pick({step:'Étalonnage 1 sur 2',title:'Point de départ',text:txt,ok:'Départ ici'},p=>{
+    c.a=p.slice(); dirty=true;
+    pick({step:'Étalonnage 2 sur 2',title:"Point d'arrivée",text:"Place la croix sur un autre endroit que tu reconnaîtras sans hésiter, à 30 m ou plus si possible.",ok:'Arrivée ici'},q=>{
+      const path=matchOn()?galPath(c.a,q):null, pts=path||[c.a,q];
+      let L=0; for(let i=1;i<pts.length;i++) L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
+      L/=M.pxPerM;
+      if(L<15){ toast(`Trajet trop court (${fr(L)} m) : choisis une arrivée à 15 m ou plus.`,5000); return false; }
+      if(L>500){ toast(`Trajet trop long (${fr(L)} m) : choisis une arrivée plus proche.`,5000); return false; }
+      c.b=q.slice(); c.path=pts; c.gal=!!path; c.m=L; c.phase='ready'; calView(); calUI();
+      setTimeout(()=>{ if(cal===c) sheet('shCal'); },0);
+    });
+  });
+  go('Place la croix sur un endroit que tu reconnais sans hésiter (carrefour, puits, salle), puis valide.');
+}
+$('bCal').onclick=calStart;
+$('calCancel').onclick=()=>{ if(cal&&cal.phase==='done') return calStart(); calEnd(); };
+$('calGo').onclick=async()=>{
+  const c=cal; if(!c||c.busy) return;
+  if(c.phase==='ready'){
+    c.busy=true;
+    try{ await askSensors(); }catch(e){ c.busy=false; return toast('Capteurs refusés. Autorise « Mouvement et orientation » pour compter tes pas.',6000); }
+    c.busy=false; if(cal!==c) return;
+    c.n=0; c.phase='walk'; lp=base=9.81; above=false; lastStepT=performance.now(); calListen(true); calUI();
+    try{ const w=await navigator.wakeLock?.request('screen'); if(cal===c&&c.phase==='walk') calWake=w; else w&&w.release(); }catch(e){}
+  } else if(c.phase==='walk'){
+    calListen(false);
+    c.len=c.n?Math.round(c.m/c.n*1000)/1000:0;
+    if(!(c.len>=0.3&&c.len<=1.1)){ toast(c.n?`${c.n} pas pour ${fr(c.m)} m : ce n'est pas plausible. Vérifie les deux points et l'échelle de la carte, puis refais le trajet.`:'Aucun pas compté. Augmente la sensibilité du compteur dans Réglages, puis refais le trajet.',8000); c.n=0; c.phase='ready'; return calUI(); }
+    c.phase='done'; calUI();
+  } else {
+    cfg.stepLen=c.len; saveCfg();
+    // les corrections apprises l'étaient par rapport à l'ancien pas : on repart de 1, sur toutes les cartes
+    for(const m of maps){ if(m.id===M.id) continue; const o=ls.get('fa.s.'+m.id,null); if(o){ o.scale=1; for(const h of o.hist||[]) h.scale=1; ls.set('fa.s.'+m.id,o); } }
+    S.scale=1; S.hist=[]; P=null;   // l'arrivée devient la position connue
+    const p=c.b.slice(); S.pos=p; S.trail.push(...c.path.map(q=>q.slice())); S.fix=p.slice(); S.fixIdx=S.trail.length-1; S.fixDist=0; S.alt=null; S.sd=0; S.steps+=c.n; S.dist+=c.m; pfInit(p,1);
+    calEnd(); setFollow(true); cam.x=p[0]; cam.y=p[1]; saveS(true); hud(); dirty=true;
+    toast(`Pas enregistré : ${fr(c.len,2)} m. Position placée à l'arrivée.`,5000);
+    if(c.resume) startTracking();
+  }
+};
 
 /* ----- simulation (pour essayer à la maison) ----- */
 function applySim(){ $('pad').classList.toggle('on',tracking&&cfg.sim); $('sSim').textContent=cfg.sim?'Simulation : oui':'Simulation : non'; }
@@ -767,7 +886,7 @@ $('sReset').onclick=e=>{
 };
 
 /* ================= Démarrage ================= */
-window.__fa={cam:(x,y,s)=>{cam.x=x;cam.y=y;if(s)cam.s=s;},state:()=>({S,M,cam,P}),free:(x,y)=>free(x,y),walk:h=>{simHead=h;step();},orient:onOrient,fused:()=>heading}; // pour les tests
+window.__fa={cam:(x,y,s)=>{cam.x=x;cam.y=y;if(s)cam.s=s;},state:()=>({S,M,cam,P}),free:(x,y)=>free(x,y),walk:h=>{simHead=h;step();},cal:()=>cal,galPath:(a,b)=>galPath(a,b),orient:onOrient,fused:()=>heading}; // pour les tests
 renderHome();
 { const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
   if(!standalone&&!ls.get('fa.instLater',false)) $('install').hidden=false;
