@@ -17,6 +17,7 @@ final class Heading {
   static final class Resampler {
     static final long STEP = 1000000000L / 60;
     private long t0 = 0, next = 0;
+    long last = 0;                 // instant de la dernière mesure fournie, en ns
     private float x0, y0, z0;
     interface Out { void sample(float x, float y, float z); }
     void reset() { t0 = 0; }
@@ -26,6 +27,7 @@ final class Heading {
       while (next <= t) {
         float f = t0 == 0 || next < t0 || t == t0 || t - t0 > 500000000L ? 1f : (float) ((next - t0) / (double) (t - t0));
         out.sample(x0 + (x - x0) * f, y0 + (y - y0) * f, z0 + (z - z0) * f);
+        last = next;
         next += STEP;
       }
       t0 = t; x0 = x; y0 = y; z0 = z;

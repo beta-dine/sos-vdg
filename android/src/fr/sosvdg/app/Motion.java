@@ -93,7 +93,7 @@ final class Motion implements SensorEventListener {
   private void flush(long t) {
     if (t >= lastSend && t - lastSend < 33000000L) return;
     lastSend = t;
-    sink.js("SOSN.sense([" + acc + "]," + deg(rel) + "," + deg(north) + ")");
+    sink.js("SOSN.sense([" + acc + "]," + deg(rel) + "," + deg(north) + "," + rs.last / 1000000 + ")");
     acc.setLength(0); rel = north = Double.NaN;
   }
   private static String num(float f) { return Float.isNaN(f) || Float.isInfinite(f) ? "0" : String.format(Locale.ROOT, "%.3f", f); }

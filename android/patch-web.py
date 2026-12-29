@@ -20,4 +20,7 @@ rep("const img=new Image(); img.src=url; await img.decode();\n    const w0=img.n
     "const img=new Image(), nat=await SOSN.openImport(); if(!nat){ img.src=url; await img.decode(); }\n    const w0=nat?nat.w:img.naturalWidth,h0=nat?nat.h:img.naturalHeight;")
 rep("if(k===1) x.drawImage(img,q*TILE", "if(nat) await nat.draw(x,q*TILE/k,r*TILE/k,tw/k,th/k,tw,th);\n      else if(k===1) x.drawImage(img,q*TILE")
 rep("x.drawImage(img,0,0,c.width,c.height);", "if(nat){ await nat.draw(x,0,0,w0,h0,c.width,c.height); nat.close(); } else x.drawImage(img,0,0,c.width,c.height);")
+# « inset » n'existe pas dans les WebView d'avant 2021 (Chrome 87)
+if 'inset:0' not in s: sys.exit('patch-web : inset introuvable')
+s = s.replace('inset:0', 'top:0;right:0;bottom:0;left:0')
 open(out, 'w', encoding='utf-8').write(s)

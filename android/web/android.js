@@ -27,14 +27,19 @@ for(const E of [window.DeviceMotionEvent,window.DeviceOrientationEvent]) if(E) t
 const mod=a=>((a%360)+360)%360;
 let gotNorth=false, gotRel=false, gotAcc=false, acc=3;
 let shift=0, lastRel=null, lastNorth=null, reanchor=true;   // après une pause, le gyroscope repart d'un zéro différent
+let skew=null, clock=0;
 let manual=0;                                               // direction donnée à la main, sans boussole
 const emit=(t,e)=>{ for(const f of [...L[t]]) f(e); };
 
 const SOSN=window.SOSN={
   restart(){ reanchor=true; },
   accuracy(a){ acc=a; ui(); },
-  sense(m,rel,north){
-    for(let i=0;i+2<m.length;i+=3){ gotAcc=true; emit('devicemotion',{accelerationIncludingGravity:{x:m[i],y:m[i+1],z:m[i+2]}}); }
+  sense(m,rel,north,at){
+    // Chaque mesure porte son heure réelle : si l'écran a pris du retard, les pas reçus d'un coup sont quand même tous comptés.
+    const k0=m.length/3, real=performance.now();
+    if(at!=null&&(skew==null||Math.abs(real-at-skew)>3000||real-at<skew)) skew=real-at;
+    if(at!=null) performance.now=()=>clock;
+    try{ for(let i=0;i+2<m.length;i+=3){ clock=at==null?real:at+skew-(k0-1-i/3)*1000/60; gotAcc=true; emit('devicemotion',{accelerationIncludingGravity:{x:m[i],y:m[i+1],z:m[i+2]}}); } }finally{ delete performance.now; }
     if(north!=null) gotNorth=true;
     if(rel!=null){
       if(reanchor&&(north!=null||!caps.compass||performance.now()-t0>1500)){

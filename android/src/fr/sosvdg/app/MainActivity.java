@@ -10,6 +10,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -33,7 +34,7 @@ import java.util.Collections;
 public class MainActivity extends Activity {
   // Adresse interne : rien n'est demandé au réseau, tout est servi depuis l'appli.
   private static final String HOST = "app.sosvdg.invalid", HOME = "https://" + HOST + "/index.html";
-  private static final int PICK = 1, WEBVIEW_MIN = 85;
+  private static final int PICK = 1, WEBVIEW_MIN = 80;
 
   private FrameLayout root;
   private WebView web;
@@ -41,6 +42,7 @@ public class MainActivity extends Activity {
   private MapImport maps;
   private ValueCallback<Uri[]> fileCb;
   private boolean wantSensors, resumed;
+  private long lastGone = 0;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -82,6 +84,7 @@ public class MainActivity extends Activity {
     web = new WebView(this);
     web.setBackgroundColor(Color.BLACK);
     web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    web.setDefaultFocusHighlightEnabled(false);   // sinon un voile gris couvre la carte
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
@@ -89,6 +92,8 @@ public class MainActivity extends Activity {
     s.setAllowContentAccess(true);      // pour lire la carte choisie
     s.setTextZoom(100);
     s.setSupportZoom(false);
+    // Android 10 à 12 : ne pas laisser le système assombrir lui-même la page, les couleurs de la carte changeraient
+    if (Build.VERSION.SDK_INT >= 29) { web.setForceDarkAllowed(false); if (Build.VERSION.SDK_INT < 33) s.setForceDark(WebSettings.FORCE_DARK_OFF); }
     web.addJavascriptInterface(new Bridge(), "SOSAndroid");
     web.setWebViewClient(new Client());
     web.setWebChromeClient(new WebChromeClient() {
@@ -154,7 +159,13 @@ public class MainActivity extends Activity {
       wantSensors = false; motion.stop();
       getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
       root.removeView(v); v.destroy(); web = null;
-      createWeb();
+      long now = SystemClock.elapsedRealtime();
+      boolean loop = lastGone != 0 && now - lastGone < 60000;
+      lastGone = now;
+      if (!loop) createWeb();
+      else new AlertDialog.Builder(MainActivity.this).setTitle("L'affichage s'est arrêté")
+        .setMessage("Ce téléphone manque peut-être de mémoire. Ferme les autres applis, puis réessaie. Tes cartes déjà importées sont conservées.")
+        .setCancelable(false).setPositiveButton("Réessayer", (x, w) -> createWeb()).setNegativeButton("Fermer", (x, w) -> finish()).show();
       return true;
     }
   }
