@@ -43,6 +43,14 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--neon)}
 .notes{margin-top:26px;color:var(--dim);font-size:14px;border-top:1px solid var(--line);padding-top:14px}
 .notes b{color:var(--ink)}
 .notes p{margin:0 0 10px}
+.inst{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;background:#0b1a33;border:1px solid #4da6ff;border-radius:16px;padding:16px;margin:0 0 18px}
+.inst[hidden]{display:none}
+.inst img{border-radius:14px}
+.inst h2{font-size:28px;color:#4da6ff}
+.inst p{margin:6px 0 10px;color:var(--dim)}
+.inst ol{margin:0 0 12px;padding-left:20px}
+.inst li{margin:4px 0}
+.inst svg{vertical-align:-3px}
 /* Carte */
 #view{background:#000;touch-action:none}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -95,6 +103,20 @@ input[type=range]{padding:0;min-height:36px;accent-color:var(--neon)}
  <div class="wrap">
   <h1>SOS VDG</h1>
   <p class="lede">Importe une de tes cartes, règle son échelle, pose ton point de départ. Ensuite le point lumineux avance avec tes pas et ta boussole, sans réseau ni GPS.</p>
+  <div id="install" class="inst" hidden>
+   <img src="icon-192.png" alt="" width="64" height="64">
+   <div>
+    <h2>Installer SOS VDG</h2>
+    <p>Gratuit, sans App Store. Une fois installée, l'appli a son icône et marche sans réseau sous terre.</p>
+    <ol>
+     <li>Ouvre cette page dans <b>Safari</b>.</li>
+     <li>Touche le bouton <b>Partager</b> <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-label="Partager"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/></svg> en bas de l'écran.</li>
+     <li>Choisis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.</li>
+     <li>Ouvre SOS VDG depuis ton écran d'accueil et importe ta carte.</li>
+    </ol>
+    <button class="ghost" id="instLater">Plus tard</button>
+   </div>
+  </div>
   <div class="maps" id="maps"></div>
   <label class="add"><input type="file" id="file" accept="image/*">+ Importer une carte (photo ou image)</label>
   <div class="notes">
@@ -747,6 +769,9 @@ $('sReset').onclick=e=>{
 /* ================= Démarrage ================= */
 window.__fa={cam:(x,y,s)=>{cam.x=x;cam.y=y;if(s)cam.s=s;},state:()=>({S,M,cam,P}),free:(x,y)=>free(x,y),walk:h=>{simHead=h;step();},orient:onOrient,fused:()=>heading}; // pour les tests
 renderHome();
+{ const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  if(!standalone&&!ls.get('fa.instLater',false)) $('install').hidden=false;
+  $('instLater').onclick=()=>{ ls.set('fa.instLater',true); $('install').hidden=true; }; }
 if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
 }
 </script>
