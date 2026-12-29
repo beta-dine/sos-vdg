@@ -1,0 +1,13 @@
+name: Compiler le test caméra
+on:
+  push:
+    paths: ['ios-test-camera/**', '.github/workflows/ios-test-camera.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && xcodebuild -project ios-test-camera/TestCamera.xcodeproj -target TestCamera -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
