@@ -27,7 +27,7 @@ Tiens le téléphone devant toi, la caméra vers l'avant, pas vers le sol ni col
 
 1. **Chez toi, lumière allumée** : pose-toi sur un repère, Démarrer, fais une boucle d'une trentaine de mètres, reviens exactement au repère, Arrêter. « Du départ » doit être proche de 0.
 2. **Dans le noir** (cave, parking, couloir éteint), avec ta lampe frontale : la même boucle. Recommence avec la lampe du téléphone.
-3. **Sous terre, dans une zone que tu connais bien** : un trajet entre deux points dont SOS VDG te donne la distance (bouton Étalonner, longueur du trajet jaune), puis un aller-retour.
+3. **Sous terre, dans une zone que tu connais bien** : un aller entre deux points que tu reconnais, en un test, puis le retour par le même chemin, en un autre test. Note les deux points : les deux distances doivent être presque égales, et Claude les comparera à la carte.
 
 Après chaque test, touche **Partager le résultat** et envoie le texte à Claude, en précisant le lieu et l'éclairage.
 
