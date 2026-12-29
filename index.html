@@ -260,7 +260,7 @@ const saveMaps = ()=>ls.set('fa.maps',maps);
 async function renderHome(){
   const el=$('maps');
   if(!maps.length){ el.innerHTML='<p style="color:#93a3bd;margin:0">Aucune carte pour l\'instant.</p>'; return; }
-  el.innerHTML = maps.map(m=>`<div class="mapItem" data-id="${esc(m.id)}"><img alt=""><div class="t"><b>${esc(m.name)}</b><small>${m.pxPerM?Math.round(m.w/m.pxPerM)+' m de large':'à étalonner'}</small></div><button data-open>Ouvrir</button><button class="ghost" data-del aria-label="Supprimer">✕</button></div>`).join('');
+  el.innerHTML = maps.map(m=>`<div class="mapItem" data-id="${esc(m.id)}"><img alt=""><div class="t"><b>${esc(m.name)}</b><small>${m.pxPerM?Math.round(m.w/m.pxPerM)+' m de large':'à étalonner'}<br>${m.w} × ${m.h} pixels${m.k<1?' (réduite)':''}</small></div><button data-open>Ouvrir</button><button class="ghost" data-del aria-label="Supprimer">✕</button></div>`).join('');
   for(const row of el.querySelectorAll('.mapItem')){
     const b = await get(row.dataset.id+':ov');
     if(b) row.querySelector('img').src = URL.createObjectURL(b);
@@ -278,7 +278,7 @@ $('maps').addEventListener('click',async e=>{
 });
 
 /* ================= Import d'une carte : découpage en tuiles ================= */
-const TILE=1024, MAXSIDE=8192;
+const TILE=1024, MAXSIDE=12288, MAXAREA=110e6;   // au-delà, le téléphone manquerait de mémoire
 $('file').addEventListener('change',async e=>{
   const f=e.target.files[0]; e.target.value=''; if(!f) return;
   const busy=$('busy'); busy.classList.add('on'); $('busyT').textContent='Préparation de la carte…'; $('busyP').style.width='0'; $('busyS').textContent='Lecture de l\'image';
@@ -286,34 +286,41 @@ $('file').addEventListener('change',async e=>{
     const url=URL.createObjectURL(f);
     const img=new Image(); img.src=url; await img.decode();
     const w0=img.naturalWidth,h0=img.naturalHeight;
-    const k=Math.min(1,MAXSIDE/Math.max(w0,h0));
+    // si l'import précédent a fait planter la page (mémoire), on se contente d'une version réduite
+    const crashed=ls.get('fa.importing',false); ls.set('fa.importing',true);
+    const k=Math.min(1,(crashed?5120:MAXSIDE)/Math.max(w0,h0),Math.sqrt(MAXAREA/(w0*h0)));
     const w=Math.round(w0*k),h=Math.round(h0*k);
     const cols=Math.ceil(w/TILE),rows=Math.ceil(h/TILE);
     const id='m'+Date.now().toString(36);
-    const c=document.createElement('canvas'), x=c.getContext('2d');
-    const blob=(cv)=>new Promise(r=>cv.toBlob(r,'image/jpeg',0.86));
+    const c=document.createElement('canvas'), x=c.getContext('2d'), c1=document.createElement('canvas'), x1=c1.getContext('2d');
+    x.imageSmoothingQuality='high';
+    const blob=(cv)=>new Promise(r=>cv.toBlob(r,'image/jpeg',0.93));
     let n=0;
     for(let r=0;r<rows;r++) for(let q=0;q<cols;q++){
       const tw=Math.min(TILE,w-q*TILE), th=Math.min(TILE,h-r*TILE);
       c.width=tw; c.height=th;
-      x.drawImage(img,q*TILE/k,r*TILE/k,tw/k,th/k,0,0,tw,th);
+      // Safari sur iPhone divise par deux la définition d'une grande image dès qu'on la dessine réduite, même un peu :
+      // on copie donc toujours à taille réelle, puis on réduit cette copie si besoin.
+      if(k===1) x.drawImage(img,q*TILE,r*TILE,tw,th,0,0,tw,th);
+      else if(crashed) x.drawImage(img,q*TILE/k,r*TILE/k,tw/k,th/k,0,0,tw,th);
+      else { c1.width=Math.ceil(tw/k); c1.height=Math.ceil(th/k); x1.drawImage(img,q*TILE/k,r*TILE/k,tw/k,th/k,0,0,tw/k,th/k); x.imageSmoothingQuality='high'; x.drawImage(c1,0,0,tw/k,th/k,0,0,tw,th); }
       await put(`${id}:${q}:${r}`,await blob(c));
       n++; $('busyP').style.width=(n/(cols*rows)*100)+'%'; $('busyS').textContent=`Morceau ${n} sur ${cols*rows}`;
     }
     const ok=Math.min(1,1024/Math.max(w,h)); c.width=Math.round(w*ok); c.height=Math.round(h*ok);
     x.drawImage(img,0,0,c.width,c.height);
     await put(id+':ov',await blob(c));
-    c.width=c.height=1; img.src=''; URL.revokeObjectURL(url);
+    c.width=c.height=c1.width=c1.height=1; img.src=''; URL.revokeObjectURL(url);
     const name=f.name.replace(/\.[^.]+$/,'').slice(0,60)||'Carte';
     const meta={id,name,w,h,cols,rows,k,pxPerM:0,north:0};
     maps.unshift(meta); saveMaps();
-    $('busyT').textContent='Repérage des galeries…'; await buildMask(meta);
+    $('busyT').textContent='Repérage des galeries…'; await buildMask(meta); ls.set('fa.importing',false);
     busy.classList.remove('on');
     await renderHome();
     await openMap(id,true);
   }catch(err){
     busy.classList.remove('on');
-    toast('Image impossible à charger sur ce téléphone (trop lourde ?). Essaie une version plus petite.',6000);
+    toast('Image impossible à charger sur ce téléphone (trop lourde ?). Réessaie : l\'appli la réduira.',6000);
     console.error(err);
   }
 });
@@ -336,7 +343,7 @@ async function openMap(id,fresh){
   ov=null; const b=await get(id+':ov'); if(b){ ov=new Image(); ov.src=URL.createObjectURL(b); ov.onload=()=>dirty=true; }
   S=Object.assign(newSession(),ls.get('fa.s.'+id,{}));
   dist=await get(id+':dist')||null; maskCv=null;
-  if(!dist){ $('busy').classList.add('on'); $('busyT').textContent='Repérage des galeries…'; try{ dist=await buildMask(M); }catch(e){ console.error(e); } $('busy').classList.remove('on'); }
+  if(!dist||!M.mask||M.mask.v!==MASKV){ $('busy').classList.add('on'); $('busyT').textContent='Repérage des galeries…'; try{ dist=await buildMask(M); }catch(e){ console.error(e); } $('busy').classList.remove('on'); }
   pfInit(S.pos,Math.max(2,(S.sd||1.5)*1.5));
   show('view'); resize();
   const fit=Math.min(W/M.w,H/M.h);
@@ -348,7 +355,7 @@ async function openMap(id,fresh){
 }
 $('back').onclick=()=>{ calEnd(); stopTracking(); saveS(true); sheet(null); pickCb=null; $('cross').classList.remove('on'); show('home'); renderHome(); };
 
-function resize(){ dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; dirty=true; }
+function resize(){ dpr=Math.min(devicePixelRatio||1,3); W=innerWidth; H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; dirty=true; }
 addEventListener('resize',resize);
 
 const toScreen=(mx,my)=>[(mx-cam.x)*cam.s+W/2,(my-cam.y)*cam.s+H/2];
@@ -366,7 +373,7 @@ function tile(q,r){
   return null;
 }
 
-let pulse=0;
+let pulse=0, lastSig='', lastDraw=0;
 function makeMaskCv(){ // galeries reconnues, en cyan, à demi-résolution
   const mk=M.mask, f=2, w=Math.ceil(mk.mw/f), h=Math.ceil(mk.mh/f), c=document.createElement('canvas'); c.width=w; c.height=h;
   const x=c.getContext('2d'), im=x.createImageData(w,h), t=tolU();
@@ -376,6 +383,8 @@ function makeMaskCv(){ // galeries reconnues, en cyan, à demi-résolution
 function draw(ts){
   requestAnimationFrame(draw);
   if(!M||!$('view').classList.contains('on')) return;
+  // rien ne bouge : une douzaine d'images par seconde suffisent (batterie)
+  const sig=cam.x+'|'+cam.y+'|'+cam.s; if(!dirty&&sig===lastSig&&ts-lastDraw<80) return; lastSig=sig; lastDraw=ts; dirty=false;
   pulse=(ts/900)%1;
   g.setTransform(dpr,0,0,dpr,0,0);
   g.fillStyle='#000'; g.fillRect(0,0,W,H);
@@ -546,35 +555,80 @@ const curHeading=()=>cfg.sim?simHead:heading;
 const mapAngle=()=>norm(curHeading()-(M?M.north:0)+S.off);   // direction dans le repère de l'image, sens horaire depuis le haut
 
 /* ================= Galeries reconnues + filtre à particules ================= */
-/* La carte est lue une fois : les pixels vert vif (étage supérieur) et orange (étage inférieur) sont des galeries.
-   On garde pour chaque case de 2 px la distance à la galerie la plus proche. */
+/* La carte est lue une fois. On note la couleur de chaque case de 2 px, puis l'appli cherche seule celle des galeries :
+   la couleur qui forme les longs traits reliés entre eux (les textes et symboles ne font que de petits morceaux).
+   Si un point d'étalonnage tombe sur une autre couleur, elle est apprise (m.hues). On garde pour chaque case la distance à la galerie la plus proche. */
 const CELL=2, N=500;
 let dist=null, P=null, maskCv=null;
-const isGal=(r,g,b)=>(g>150&&g-r>45&&g-b>90)||(r>170&&g>100&&g<205&&r-g>30&&b<100);
+// couleur d'un pixel : 1 à 180 = teinte (par 2°) ; 200 = blanc ou gris clair ; 201 = noir ; 0 = rien de net
+const CLAIR=200, NOIR=201;
+function colOf(r,g,b){ const M=Math.max(r,g,b), c=M-Math.min(r,g,b);
+  if(M>=100&&c>=M*0.42) return 1+Math.floor((60*(M===r?(g-b)/c:M===g?2+(b-r)/c:4+(r-g)/c)+360)%360/2)%180;
+  if(c<40){ if(M>170) return CLAIR; if(M<90) return NOIR; } return 0; }
+const sameCol=(a,b,t)=>a===b||(a&&b&&a<=180&&b<=180&&Math.abs(norm((a-b)*2))<=t);
+const MASKV=3, TCOL=16;
+/* Note de chaque couleur candidate : pixels de bord des morceaux reliés, pondérés par l'étendue du morceau. */
+const colName=k=>k===CLAIR?'traits blancs':k===NOIR?'traits noirs':'traits '+['rouges','orange','jaunes','verts','verts','turquoise','bleu clair','bleus','violets','roses','rouges'][[15,45,70,100,160,185,215,255,300,340,361].findIndex(v=>(k-1)*2<v)];
+function rankCols(K,mw,mh){
+  const H=new Float64Array(256); for(let i=0;i<K.length;i++) H[K[i]]++;
+  const f=Math.max(1,Math.ceil(Math.max(mw,mh)/2100)), w=Math.floor(mw/f), h=Math.floor(mh/f), side=Math.max(w,h);
+  const bgDark=H[NOIR]>=H[CLAIR], cand=[], sm=new Float64Array(181);
+  for(let a=1;a<=180;a++) for(let d=-4;d<=4;d++) sm[a]+=H[(a-1+d+180)%180+1];
+  for(let n=0;n<7;n++){ let b=0; for(let a=1;a<=180;a++) if(sm[a]>sm[b]) b=a; if(sm[b]<K.length*0.0002) break; cand.push(b); for(let a=1;a<=180;a++) if(sameCol(a,b,24)) sm[a]=0; }
+  cand.push(bgDark?CLAIR:NOIR);
+  const out=[], lab=new Int32Array(w*h), par=[];
+  const find=a=>{ while(par[a]!==a){ par[a]=par[par[a]]; a=par[a]; } return a; };
+  for(const col of cand){
+    const ok=new Uint8Array(256); for(let a=0;a<256;a++) ok[a]=sameCol(a,col,TCOL)?1:0;
+    const B=new Uint8Array(w*h);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){ let v=0; for(let b=0;b<f&&!v;b++) for(let a=0;a<f;a++) if(ok[K[(y*f+b)*mw+x*f+a]]){ v=1; break; } B[y*w+x]=v; }
+    lab.fill(0); par.length=1; par[0]=0;
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const i=y*w+x; if(!B[i]) continue; let m=0;
+      const L=x?lab[i-1]:0, U=y?lab[i-w]:0, Q=x&&y?lab[i-w-1]:0, T=y&&x<w-1?lab[i-w+1]:0;
+      for(const n of [L,U,Q,T]) if(n){ const z=find(n); if(!m) m=z; else if(z!==m){ if(z<m){ par[m]=z; m=z; } else par[z]=m; } }
+      if(!m){ m=par.length; par.push(m); } lab[i]=m; }
+    const n=par.length, x0=new Int32Array(n).fill(1e9), x1=new Int32Array(n), y0=new Int32Array(n).fill(1e9), y1=new Int32Array(n), e=new Float64Array(n);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const i=y*w+x; if(!lab[i]) continue; const z=find(lab[i]);
+      if(x<x0[z])x0[z]=x; if(x>x1[z])x1[z]=x; if(y<y0[z])y0[z]=y; if(y>y1[z])y1[z]=y;
+      if(!x||!y||x===w-1||y===h-1||!B[i-1]||!B[i+1]||!B[i-w]||!B[i+w]) e[z]++; }
+    let sc=0, tot=0; for(let z=1;z<n;z++) if(e[z]){ const d=Math.hypot(x1[z]-x0[z],y1[z]-y0[z])/side; tot+=e[z]; if(d>0.012) sc+=e[z]*Math.min(d,0.25); }
+    out.push({col,sc,long:sc/(tot||1)});
+  }
+  return out.sort((a,b)=>b.sc-a.sc);
+}
 async function buildMask(m){
-  const mw=Math.ceil(m.w/CELL), mh=Math.ceil(m.h/CELL), d=new Uint8Array(mw*mh).fill(255);
-  const c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true});
-  let n=0, cnt=0;
+  const mw=Math.ceil(m.w/CELL), mh=Math.ceil(m.h/CELL), K=new Uint8Array(mw*mh), F=new Uint8Array(mw*mh);   // couleur de la case, et sa netteté
+  const c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true}); let n=0;
   for(let r=0;r<m.rows;r++) for(let q=0;q<m.cols;q++){
     const b=await get(`${m.id}:${q}:${r}`); if(!b) continue;
     const im=new Image(), u=URL.createObjectURL(b); im.src=u; await im.decode();
     c.width=im.naturalWidth; c.height=im.naturalHeight; x.drawImage(im,0,0); URL.revokeObjectURL(u);
     const px=x.getImageData(0,0,c.width,c.height).data, W0=c.width;
-    for(let y=0;y<c.height;y++){ const row=((r*TILE+y)/CELL|0)*mw; for(let xx=0;xx<W0;xx++){ const o=(y*W0+xx)*4; if(isGal(px[o],px[o+1],px[o+2])){ const i=row+((q*TILE+xx)/CELL|0); if(d[i]) {d[i]=0;cnt++;} } } }
-    n++; $('busyP').style.width=(n/(m.cols*m.rows)*100)+'%'; $('busyS').textContent=`Repérage des galeries : ${n} sur ${m.cols*m.rows}`;
+    for(let y=0;y<c.height;y++){ const row=((r*TILE+y)/CELL|0)*mw; for(let xx=0;xx<W0;xx++){
+      const o=(y*W0+xx)*4, a=px[o], g1=px[o+1], b1=px[o+2], i=row+((q*TILE+xx)/CELL|0), k=colOf(a,g1,b1); if(!k) continue;
+      const f=k<=180?Math.max(a,g1,b1)-Math.min(a,g1,b1):1; if(f>F[i]||!K[i]){ F[i]=f; K[i]=k; }
+    } }
+    n++; $('busyP').style.width=(n/(m.cols*m.rows)*100)+'%'; $('busyS').textContent=`Lecture des couleurs : ${n} sur ${m.cols*m.rows}`;
   }
+  $('busyS').textContent='Recherche des galeries'; await new Promise(r=>setTimeout(r,30));
+  const rank=rankCols(K,mw,mh), best=rank[0];
+  // étage inférieur des cartes connues : orange avec le vert, bleu clair avec le violet. Ailleurs, l'étalonnage l'apprend.
+  const PAIRES=[[92,40],[284,206]], auto=best&&best.sc>0?[best.col]:[];
+  for(const [h1,h2] of PAIRES) if(auto.length&&sameCol(best.col,h1/2+1,14)) auto.push(h2/2+1);
+  const cols=(m.onlyHues?[]:auto).concat(m.hues||[]), ok=new Uint8Array(256); for(let a=1;a<256;a++) ok[a]=cols.some(k=>sameCol(a,k,TCOL))?1:0;
+  const d=new Uint8Array(mw*mh).fill(255); let cnt=0; for(let i=0;i<d.length;i++) if(ok[K[i]]){ d[i]=0; cnt++; }
   c.width=c.height=1;
   // distance de chanfrein (3 = une case, 4 = diagonale)
   for(let y=0;y<mh;y++) for(let x=0;x<mw;x++){ const i=y*mw+x; let v=d[i]; if(!v) continue;
     if(x>0) v=Math.min(v,d[i-1]+3); if(y>0){ v=Math.min(v,d[i-mw]+3); if(x>0) v=Math.min(v,d[i-mw-1]+4); if(x<mw-1) v=Math.min(v,d[i-mw+1]+4); } d[i]=Math.min(255,v); }
   for(let y=mh-1;y>=0;y--) for(let x=mw-1;x>=0;x--){ const i=y*mw+x; let v=d[i]; if(!v) continue;
     if(x<mw-1) v=Math.min(v,d[i+1]+3); if(y<mh-1){ v=Math.min(v,d[i+mw]+3); if(x<mw-1) v=Math.min(v,d[i+mw+1]+4); if(x>0) v=Math.min(v,d[i+mw-1]+4); } d[i]=Math.min(255,v); }
-  m.mask={mw,mh,frac:cnt/(mw*mh)}; saveMaps(); await put(m.id+':dist',d);
+  m.mask={mw,mh,frac:cnt/(mw*mh),v:MASKV,cols}; saveMaps(); await put(m.id+':dist',d);
   return d;
 }
 const tolU=()=>Math.max(1.5,cfg.tolM*(M.pxPerM||0)/CELL)*3;   // tolérance autour du trait de galerie, en unités de distance
 function free(x,y){ const mk=M.mask, j=x/CELL|0, i=y/CELL|0; if(j<0||i<0||j>=mk.mw||i>=mk.mh) return false; return dist[i*mk.mw+j]<=tolU(); }
-const matchOn=()=>!!(cfg.snap&&dist&&M.mask&&M.mask.frac>0.0005&&M.pxPerM);
+const matchOn=()=>!!(cfg.snap&&dist&&M.mask&&M.mask.frac>0.0002&&M.pxPerM);
 function gauss(){ let u=0; while(!u) u=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random()); }
 function spawn(i,p,s){ // place la particule i près de p, dans une galerie si possible
   let x,y,t=0; do{ x=p[0]+gauss()*s; y=p[1]+gauss()*s; }while(!free(x,y)&&++t<30);
@@ -682,16 +736,37 @@ $('bStart').onclick=()=>tracking?stopTracking():startTracking();
 /* Départ et arrivée se choisissent sur la carte ; l'appli compte les pas entre les deux et en déduit la longueur de trait d'un pas.
    Carte avec une échelle réglée à la main : on corrige la longueur de pas. Sinon (M.auto) : on déduit l'échelle, en gardant la longueur de pas des réglages. */
 let cal=null, calWake=null;   // {phase:'pick'|'ready'|'walk'|'done', a, b, path, L (longueur du trait en pixels), n, len, odd, resume}
+/* Couleur dominante juste autour d'un point de la carte, hors fond (0 si rien de net). */
+async function hueAt(p){
+  const rad=8, c=document.createElement('canvas'); c.width=c.height=2*rad+1; const x=c.getContext('2d',{willReadFrequently:true}), X=Math.round(p[0])-rad, Y=Math.round(p[1])-rad;
+  for(let r=Math.floor(Y/TILE);r<=Math.floor((Y+2*rad)/TILE);r++) for(let q=Math.floor(X/TILE);q<=Math.floor((X+2*rad)/TILE);q++){
+    const b=await get(`${M.id}:${q}:${r}`); if(!b) continue; const im=new Image(), u=URL.createObjectURL(b); im.src=u; await im.decode(); x.drawImage(im,q*TILE-X,r*TILE-Y); URL.revokeObjectURL(u);
+  }
+  const d=x.getImageData(0,0,c.width,c.height).data, H=new Float32Array(256), bg=M.mask&&M.mask.bg||NOIR;
+  for(let i=0;i<d.length;i+=4){ const h=colOf(d[i],d[i+1],d[i+2]); if(!h||h===bg) continue; const k=i/4, w=1/(3+Math.hypot(k%c.width-rad,((k/c.width)|0)-rad)); H[h]+=w; }
+  let best=0,bw=0.8; for(let k=1;k<256;k++){ let w=0; for(let a=1;a<256;a++) if(H[a]&&sameCol(a,k,12)) w+=H[a]*(a===k?1.01:1); if(w>bw){ bw=w; best=k; } } return best;
+}
+const nearGal=p=>{ if(!dist||!M.mask) return false; const mk=M.mask, i=Math.min(mk.mh-1,Math.max(0,p[1]/CELL|0)), j=Math.min(mk.mw-1,Math.max(0,p[0]/CELL|0)); return dist[i*mk.mw+j]<=18; };   // 6 cases
+/* Si un point d'étalonnage n'est pas sur une galerie reconnue, on apprend la couleur qui s'y trouve. */
+async function learnGal(a,b){
+  const na=nearGal(a), nb=nearGal(b); if(na&&nb) return;
+  const hs=[]; for(const [p,ok] of [[a,na],[b,nb]]) if(!ok){ const h=await hueAt(p); if(h&&!(M.hues||[]).concat(hs).some(k=>sameCol(k,h,8))) hs.push(h); }
+  if(!hs.length) return;
+  const only=!na&&!nb;   // aucun des deux n'est reconnu : la palette choisie n'était pas la bonne
+  M.hues=(only?[]:M.hues||[]).concat(hs); M.onlyHues=only||!!M.onlyHues;
+  $('busy').classList.add('on'); $('busyT').textContent='Repérage des galeries…'; $('busyP').style.width='0';
+  try{ dist=await buildMask(M); maskCv=null; }finally{ $('busy').classList.remove('on'); }
+}
 /* Plus court trajet par les galeries entre deux points (Dijkstra sur les cases de la carte). null si elles ne se rejoignent pas. */
-function galPath(a,b){
-  const mk=M.mask, tol=tolU(), span=Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]))/CELL, mar=Math.max(span*0.7,M.pxPerM?60*M.pxPerM/CELL:120);
+function galPath(a,b,gap=0){   // gap : petites coupures du trait franchies (symboles, textes posés dessus), au second essai seulement
+  const mk=M.mask, tol=tolU()+gap, span=Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]))/CELL, mar=Math.max(span*0.7,M.pxPerM?60*M.pxPerM/CELL:120);
   const x0=Math.max(0,Math.floor(Math.min(a[0],b[0])/CELL-mar)), y0=Math.max(0,Math.floor(Math.min(a[1],b[1])/CELL-mar));
   const x1=Math.min(mk.mw-1,Math.ceil(Math.max(a[0],b[0])/CELL+mar)), y1=Math.min(mk.mh-1,Math.ceil(Math.max(a[1],b[1])/CELL+mar));
   const w=x1-x0+1, h=y1-y0+1; if(w<2||h<2||w*h>9e6) return null;
   const D=(x,y)=>dist[(y+y0)*mk.mw+x+x0];
   const near=p=>{ const cx=Math.round(p[0]/CELL-x0), cy=Math.round(p[1]/CELL-y0), rad=Math.ceil(M.pxPerM?5*M.pxPerM/CELL:12); let best=-1,bd=1e9;
     for(let y=Math.max(0,cy-rad);y<=Math.min(h-1,cy+rad);y++) for(let x=Math.max(0,cx-rad);x<=Math.min(w-1,cx+rad);x++){ if(D(x,y)>tol) continue; const d=(x-cx)**2+(y-cy)**2; if(d<bd){bd=d;best=y*w+x;} } return best; };
-  const s=near(a), t=near(b); if(s<0||t<0) return null;
+  const s=near(a), t=near(b); if(s<0||t<0) return gap?null:galPath(a,b,15);
   const cost=new Float32Array(w*h).fill(Infinity), prev=new Int32Array(w*h).fill(-1);
   const hk=[], hv=[];   // tas binaire (coût, case)
   const push=(k,v)=>{ let i=hk.length; hk.push(k); hv.push(v); while(i){ const p=(i-1)>>1; if(hk[p]<=k) break; hk[i]=hk[p]; hv[i]=hv[p]; i=p; } hk[i]=k; hv[i]=v; };
@@ -702,9 +777,9 @@ function galPath(a,b){
     const x=i%w, y=(i/w)|0;
     for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ if(!dx&&!dy) continue; const X=x+dx, Y=y+dy; if(X<0||Y<0||X>=w||Y>=h) continue;
       const d=D(X,Y); if(d>tol) continue; const j=Y*w+X; if(done[j]) continue;
-      const c=cost[i]+(dx&&dy?Math.SQRT2:1)*(1+d/3); if(c<cost[j]){ cost[j]=c; prev[j]=i; push(c,j); } }
+      const c=cost[i]+(dx&&dy?Math.SQRT2:1)*(1+d/3+(d>tol-gap?4:0)); if(c<cost[j]){ cost[j]=c; prev[j]=i; push(c,j); } }
   }
-  if(!done[t]) return null;
+  if(!done[t]) return gap?null:galPath(a,b,15);
   let pts=[]; for(let i=t;i>=0;i=prev[i]) pts.push([(i%w+x0+.5)*CELL,(((i/w)|0)+y0+.5)*CELL]); pts.reverse();
   // tendre le trajet : on coupe tout droit tant que la ligne reste dans les galeries (sinon la grille allonge les diagonales)
   const see=(p,q)=>{ const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/CELL*2); for(let k=1;k<n;k++) if(!free(p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n)) return false; return true; };
@@ -741,12 +816,17 @@ function calStart(){
   const go=(txt)=>pick({step:'Étalonnage 1 sur 2',title:'Point de départ',text:txt,ok:'Départ ici'},p=>{
     c.a=p.slice(); dirty=true;
     pick({step:'Étalonnage 2 sur 2',title:"Point d'arrivée",text:"Place la croix sur un autre endroit que tu reconnaîtras sans hésiter, au moins un ou deux carrefours plus loin.",ok:'Arrivée ici'},q=>{
-      const path=cfg.snap&&dist&&M.mask&&M.mask.frac>0.0005?galPath(c.a,q):null, pts=path||[c.a,q];
-      let L=0; for(let i=1;i<pts.length;i++) L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
-      if(L<(M.pxPerM&&!M.auto?15*M.pxPerM:20)){ toast('Ces deux points sont trop proches : choisis une arrivée plus loin.',5000); return false; }
-      if(M.pxPerM&&!M.auto&&L>500*M.pxPerM){ toast('Ce trajet est très long : choisis une arrivée plus proche.',5000); return false; }
-      c.b=q.slice(); c.path=pts; c.gal=!!path; c.L=L; c.phase='ready'; calView(); calUI();
-      setTimeout(()=>{ if(cal===c) sheet('shCal'); },0);
+      const D0=Math.hypot(q[0]-c.a[0],q[1]-c.a[1]), known=M.pxPerM&&!M.auto;
+      if(D0<(known?12*M.pxPerM:20)){ toast('Ces deux points sont trop proches : choisis une arrivée plus loin.',5000); return false; }
+      if(known&&D0>500*M.pxPerM){ toast('Ces deux points sont très éloignés : choisis une arrivée plus proche.',5000); return false; }
+      c.b=q.slice();
+      (async()=>{
+        try{ await learnGal(c.a,c.b); }catch(e){ console.error(e); }
+        if(cal!==c) return;
+        const path=dist&&M.mask&&M.mask.frac>0.0002&&nearGal(c.a)&&nearGal(c.b)?galPath(c.a,c.b):null, pts=path||[c.a,c.b];
+        let L=0; for(let i=1;i<pts.length;i++) L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
+        c.path=pts; c.gal=!!path; c.L=L; c.phase='ready'; calView(); calUI(); sheet('shCal');
+      })();
     });
   });
   go('Place la croix sur un endroit que tu reconnais sans hésiter (carrefour, puits, salle), puis valide.');
@@ -874,7 +954,7 @@ function fillSet(){
   applySim();
   $('sSnap').textContent='Coller aux galeries : '+(cfg.snap?'oui':'non');
   $('sMask').textContent=(cfg.showMask?'Masquer':'Voir')+' les galeries';
-  $('sMaskInfo').textContent=!M.mask?'Galeries pas encore repérées.':M.mask.frac<0.0005?'Aucune galerie reconnue sur cette carte : le point avance à l\'estime seulement.':'Galeries reconnues : traits vert vif et orange de la carte. Le point ne peut pas traverser la roche.';
+  $('sMaskInfo').textContent=!M.mask?'Galeries pas encore repérées.':M.mask.frac<0.0002?'Aucune galerie reconnue sur cette carte : le point avance à l\'estime seulement.':'Galeries reconnues : '+(M.mask.cols||[]).map(colName).filter((v,i,a)=>a.indexOf(v)===i).join(' et ')+'. Le point ne peut pas traverser la roche.';
 }
 $('sSnap').onclick=()=>{ cfg.snap=!cfg.snap; saveCfg(); pfInit(cfg.snap?S.pos:null,Math.max(2,errM()/2)); S.alt=null; fillSet(); hud(); };
 $('sMask').onclick=()=>{ cfg.showMask=!cfg.showMask; saveCfg(); fillSet(); };
@@ -891,7 +971,7 @@ $('sReset').onclick=e=>{
 };
 
 /* ================= Démarrage ================= */
-window.__fa={cam:(x,y,s)=>{cam.x=x;cam.y=y;if(s)cam.s=s;},state:()=>({S,M,cam,P}),free:(x,y)=>free(x,y),walk:h=>{simHead=h;step();},cal:()=>cal,galPath:(a,b)=>galPath(a,b),orient:onOrient,fused:()=>heading}; // pour les tests
+window.__fa={cam:(x,y,s)=>{cam.x=x;cam.y=y;if(s)cam.s=s;},state:()=>({S,M,cam,P}),free:(x,y)=>free(x,y),walk:h=>{simHead=h;step();},cal:()=>cal,near:p=>nearGal(p),galPath:(a,b)=>galPath(a,b),orient:onOrient,fused:()=>heading}; // pour les tests
 renderHome();
 { const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
   if(!standalone&&!ls.get('fa.instLater',false)) $('install').hidden=false;
